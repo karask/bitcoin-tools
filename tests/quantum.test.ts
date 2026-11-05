@@ -38,3 +38,20 @@ describe('early P2PK keys (B1)', () => {
     expect(r.reason).toMatch(/not a guarantee/);
   });
 });
+
+import { quantumState } from '../src/lib/quantum';
+describe('quantum result states', () => {
+  it('exposed → exposed', () => expect(quantumState('exposed')).toBe('exposed'));
+  it('spent script (depends) → exposed', () => expect(quantumState('depends')).toBe('exposed'));
+  it('never spent → not-exposed (not green)', () => expect(quantumState('not-exposed')).toBe('not-exposed'));
+  it('P2A → cant-tell', () => expect(quantumState(classifyExposure('P2A').exposure)).toBe('cant-tell'));
+  it('unknown → cant-tell', () => expect(quantumState('unknown')).toBe('cant-tell'));
+  it('missing stats → cant-tell', () => expect(quantumState(classifyExposure('P2WPKH').exposure)).toBe('cant-tell'));
+  it('Taproot → exposed', () => expect(quantumState(classifyExposure('P2TR').exposure)).toBe('exposed'));
+  it('P2PK → exposed', () => expect(quantumState(classifyExposure('P2PK').exposure)).toBe('exposed'));
+});
+
+it('Taproot without stats still exposed (offline-safe)', () => {
+  expect(classifyExposure('P2TR').exposure).toBe('exposed');
+  expect(quantumState(classifyExposure('P2TR').exposure)).toBe('exposed');
+});

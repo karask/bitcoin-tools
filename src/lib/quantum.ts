@@ -51,3 +51,25 @@ export function classifyExposure(type: AddressType | 'P2PK', stats?: AddressStat
       return r('unknown', 'This address uses a SegWit version whose rules are not defined yet, so exposure cannot be determined.');
   }
 }
+
+/** The three user-facing result states. */
+export type QuantumState = 'exposed' | 'not-exposed' | 'cant-tell';
+
+/**
+ * Fold the detailed classification into the three result states shown on the page.
+ * - exposed: key on-chain (spent, early P2PK, Taproot) — and spent script addresses,
+ *   whose keys are visible for wrapped SegWit and typical multisig.
+ * - not-exposed: never spent; the address's own history has not revealed the key.
+ * - cant-tell: no key to judge (P2A), undefined SegWit version, or missing data.
+ */
+export function quantumState(exposure: Exposure): QuantumState {
+  switch (exposure) {
+    case 'exposed':
+    case 'depends':
+      return 'exposed';
+    case 'not-exposed':
+      return 'not-exposed';
+    default:
+      return 'cant-tell';
+  }
+}
