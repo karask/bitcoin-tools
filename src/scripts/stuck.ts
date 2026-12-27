@@ -63,7 +63,7 @@ async function addressStatus(address: string): Promise<Found> {
     ? verdict('warn', 'No incoming payments found yet', `<p>Nothing has been received at this address on ${NET_NAME[currentNet()]} in its recent history. If you are expecting a payment, turn on auto-refresh and keep this page open.</p>`)
     : verdict(pending.length ? 'warn' : 'ok', pending.length ? `${pending.length} incoming payment${pending.length > 1 ? 's' : ''} still waiting to confirm` : 'All recent incoming payments have landed (confirmed)',
       `<p>The ${inc.length} most recent payment${inc.length > 1 ? 's' : ''} into this address, newest first.${pending.length ? ' Click a waiting one to see why and how to speed it up.' : ''}</p>`);
-  if (inc.length) html += `<div style="overflow-x:auto"><table><tr><th>Received</th><th>Status</th><th>When</th><th>Transaction</th></tr>${inc.slice(0, 25).map((p) => `<tr>
+  if (inc.length) html += `<div class="scroll"><table><tr><th>Received</th><th>Status</th><th>When</th><th>Transaction</th></tr>${inc.slice(0, 25).map((p) => `<tr>
     <td>${fmtBtc(p.value)}<br><span class="small muted">${fmtSats(p.value)}</span></td>
     <td>${p.status === 'confirmed' ? `Confirmed (${p.confirmations!.toLocaleString()})` : `Waiting · ${fmtRate(p.feeRate)}`}</td>
     <td>${p.blockTime ? esc(ago(p.blockTime)) : '—'}</td>

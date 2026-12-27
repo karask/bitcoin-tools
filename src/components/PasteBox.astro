@@ -5,7 +5,7 @@ import Icon from './Icon.astro';
 <div class="paste-box">
   {/* The input has no name on purpose: without scripts the form must not put its value in the address. */}
   <form id="paste" role="search" aria-label="Paste anything">
-    <label for="paste-q" class="sr-only">Address, transaction ID, invoice or payment link</label>
+    <label for="paste-q" class="sr-only">Address, transaction ID, invoice, payment link or PSBT</label>
     <Icon name="search" size={18} />
     <input id="paste-q" class="mono" placeholder="Paste an address, txid or invoice" autocomplete="off" autocapitalize="off" spellcheck="false" />
     <button type="submit">Open</button>

@@ -65,7 +65,7 @@ onSubmit(form, async () => {
     const row = (o: Vout, i: number) => `<tr><td>#${i}</td><td class="mono">${esc(o.scriptpubkey_address ?? (o.scriptpubkey_type === 'op_return' ? 'OP_RETURN' : o.scriptpubkey))}</td><td>${TYPE[o.scriptpubkey_type] ?? esc(o.scriptpubkey_type)}</td><td>${fmtBtc(o.value)}</td><td>${change?.index === i ? 'maybe change' : ''}</td></tr>`;
     out.innerHTML = verdict(tx.status.confirmed ? 'ok' : 'warn', 'In plain English', p.map((x) => `<p>${x}</p>`).join(''))
       + `<div class="stats">${stat('Fee', fmtSats(tx.fee), fmtRate(tx.fee / (tx.weight / 4)))}${stat('Virtual size', `${vsize} vB`, `${tx.size} bytes · ${tx.weight} WU`)}${stat('Inputs → outputs', `${tx.vin.length} → ${tx.vout.length}`)}${stat('Status', tx.status.confirmed ? 'Confirmed' : 'Unconfirmed')}</div>`
-      + `<h3>Outputs</h3><div style="overflow-x:auto"><table><tr><th></th><th>To</th><th>Type</th><th>Amount</th><th></th></tr>${tx.vout.map(row).join('')}</table></div>`
+      + `<h3>Outputs</h3><div class="scroll"><table><tr><th></th><th>To</th><th>Type</th><th>Amount</th><th></th></tr>${tx.vout.map(row).join('')}</table></div>`
       + tech(`<table>
         <tr><td>txid</td><td class="mono">${esc(tx.txid)}</td></tr><tr><td>Version</td><td>${tx.version}</td></tr>
         <tr><td>Locktime</td><td>${tx.locktime} (${lt.kind}${lt.kind !== 'none' ? locktimeEnforced(tx) ? ', enforced' : ', not enforced: all sequences final' : ''})</td></tr>

@@ -41,6 +41,11 @@ describe('paste anything', () => {
     expect(f).toMatchObject({ tone: 'bad', actions: [] });
     expect(f.title).toMatch(/character "1"/);
   });
+  it('a PSBT or a raw transaction goes to the decoder', () => {
+    const psbt = 'cHNidP8BAHUCAAAAASaBcTce3/KF6Tet7qSze3gADAVmy7OtZGQXE8pCFxv2AAAAAAD+////AtPf9QUAAAAAGXapFNDFmQPFusKGh2DpD9UhpGZap2UgiKwA';
+    expect(identify(psbt)).toMatchObject({ tone: 'ok', title: 'This is a PSBT (a transaction waiting to be signed)', actions: [{ slug: 'bitcoin-psbt-decoder', values: { q: psbt } }] });
+    expect(identify('0200000001' + 'ab'.repeat(80))).toMatchObject({ tone: 'ok', actions: [{ slug: 'bitcoin-psbt-decoder' }] });
+  });
   it('secrets get a warning and no tool', () => {
     expect(identify('abandon '.repeat(11) + 'about')).toMatchObject({ tone: 'bad', actions: [] });
     expect(identify('5HueCGU8rMjxEXxiPuD5BDku4MkFqeZyd4dZ1jvhTVqvbTLvyTJ')).toMatchObject({ tone: 'bad', actions: [] });

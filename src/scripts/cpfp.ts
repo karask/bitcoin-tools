@@ -1,4 +1,5 @@
 import { currentNet, addressFitsNet, NET_NAME } from '../lib/network';
+import { linkTo } from '../lib/link';
 import { getTx, getOutspends, getCpfp, getFees, getTxHex, getTipHeight, isTxid, getMempoolBlocks } from '../lib/api';
 import { decodeAddress } from '../lib/address';
 import { vsizeFromWeight, bumpTarget } from '../lib/tx';
@@ -108,6 +109,7 @@ async function build() {
         <p class="small muted">Hardware wallets sometimes need key-derivation (BIP-32) details in the PSBT, which this site cannot know because it never asks for your keys or xpub. Wallets like Sparrow and Electrum usually recognise their own output and add these details before sending it to the device. If your wallet says it cannot sign, use its own CPFP / “Child pays for parent” feature instead.</p>`
       + `<label for="cpfp-psbt">PSBT (base64)</label><input id="cpfp-psbt" class="mono" readonly value="${psbt.base64}" />
         <div class="row" style="margin-top:10px"><div style="flex:0 1 auto"><button type="button" id="cpfp-copy">Copy PSBT</button></div><div style="flex:0 1 auto"><button type="button" class="secondary" id="cpfp-dl">Download .psbt</button></div></div>
+        <p class="small"><a href="${linkTo('../bitcoin-psbt-decoder/', { q: psbt.base64 })}">See what it does in the PSBT decoder</a>, before or after you sign it.</p>
         ${qr ? `<div style="margin-top:14px">${qr}</div>` : '<p class="small muted">Too large for a single QR code — use copy or download.</p>'}`
       + tech(`<table><tr><td>Child size estimate</td><td>${cv} vB (${kind} input → ${outKind} output)</td></tr>
         <tr><td>Package</td><td>${ancestors.length} ancestor(s) + parent (${parentV} vB, ${fmtSats(parent.fee)}) + child = ${pkg.packageVsize} vB, ${fmtSats(pkg.packageFee)}</td></tr>

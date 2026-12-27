@@ -20,6 +20,7 @@ export const TOOLS: readonly ToolInfo[] = [
   { slug: 'bitcoin-qr-code-generator', name: 'Receive address QR', icon: 'qr', category: 'addresses', local: true, keywords: 'bip21 uri qr code receive payment request amount label message', blurb: 'Turn an address into a BIP-21 payment link and a scannable QR code, with optional amount and label.' },
   { slug: 'bitcoin-quantum-exposure-checker', name: 'Quantum exposure checker', icon: 'quantum', category: 'addresses', local: false, keywords: 'public key exposed reuse quantum computer bip-360 security', blurb: 'See whether an address has revealed its public key on-chain, and what that means.' },
   { slug: 'bitcoin-transaction-explainer', name: 'Transaction explainer', icon: 'explain', category: 'transactions', local: false, keywords: 'txid decode inputs outputs change fee rate confirmations op_return', blurb: 'Turn any transaction ID into a plain-English summary of who paid what.' },
+  { slug: 'bitcoin-psbt-decoder', name: 'PSBT & transaction decoder', icon: 'psbt', category: 'transactions', local: true, keywords: 'partially signed raw hex decode sign review hardware wallet multisig sighash fee change bip174 bip370', blurb: 'See what a PSBT or raw transaction would do before you sign it: who gets paid, the fee, the change and what looks risky.' },
   { slug: 'stuck-bitcoin-transaction', name: 'Payment status & stuck tx', icon: 'stuck', category: 'transactions', local: false, keywords: 'psbt child pays for parent receiver unconfirmed pending rbf cpfp bump speed up accelerate mempool track payment confirmations status address watch', blurb: 'Payment stuck and your wallet can’t fix it? Check its status and build a receiver-side CPFP transaction (unsigned PSBT).' },
   { slug: 'bitcoin-payment-request-decoder', name: 'Payment request decoder', icon: 'invoice', category: 'transactions', local: true, keywords: 'bip21 bolt11 lightning invoice decode uri payment request', blurb: 'Decode a bitcoin: URI or Lightning invoice (BOLT11) into a plain-English summary — entirely offline.' },
   { slug: 'sats-btc-converter', name: 'Sats / BTC / fiat converter', icon: 'convert', category: 'money', local: false, keywords: 'satoshi usd eur dollar euro price historical calculator', blurb: 'Convert between sats, BTC, USD and EUR — today or on any past date.' },
@@ -28,11 +29,9 @@ export const TOOLS: readonly ToolInfo[] = [
 ];
 
 export const COMING_SOON: { name: string; category: CategoryId }[] = [
-  { name: 'PSBT and transaction decoder', category: 'transactions' },
   { name: 'Transaction size calculator', category: 'money' },
   { name: 'Key and address converter', category: 'addresses' },
   { name: 'Script explainer', category: 'keys' },
-  { name: 'Sign message (wallet-side)', category: 'keys' },
 ];
 
 /** Categories that have at least one live tool, each with its tools in toolbox order. */

@@ -1,0 +1,50 @@
+---
+import Tool from '../../layouts/Tool.astro';
+import NetworkSelect from '../../components/NetworkSelect.astro';
+// Made-up coins: the same payment twice, once as it should be and once with a huge fee and a signature type that protects nothing.
+const GOOD = 'cHNidP8BAHECAAAAAfpeumDntIxO4plEnHHXZifF/uKNsLXQ10/0QlguLnhjAAAAAAD9////AqCGAQAAAAAAFgAU6N8BjH4ybMJT+qx+Rs3FHmhULEIvRwIAAAAAABYAFPA3dmp20orfIsPrqg1oJem5VGt66CwOAAABAR+Q0AMAAAAAABYAFBwXcO0X2fOgMTj67xYHjxqCLronIgYCBZt0qW+mdmaJjWWAJrdxF4TxmnUgMBu0lNvmTemFHEkYXJ4ijVQAAIAAAACAAAAAgAAAAAAHAAAAAAAiAgJQZAZkUAFp1PHWB9a+RILvYbkGA2RqAp3wRCIciRZ6bhhcniKNVAAAgAAAAIAAAACAAQAAAAMAAAAA';
+const RISKY = 'cHNidP8BAHECAAAAAfpeumDntIxO4plEnHHXZifF/uKNsLXQ10/0QlguLnhjAAAAAAD9////AqCGAQAAAAAAFgAU6N8BjH4ybMJT+qx+Rs3FHmhULEKPwAAAAAAAABYAFPA3dmp20orfIsPrqg1oJem5VGt66CwOAAABAR+Q0AMAAAAAABYAFBwXcO0X2fOgMTj67xYHjxqCLronAQMEAgAAACIGAgWbdKlvpnZmiY1lgCa3cReE8Zp1IDAbtJTb5k3phRxJGFyeIo1UAACAAAAAgAAAAIAAAAAABwAAAAAAIgICUGQGZFABadTx1gfWvkSC72G5BgNkagKd8EQiHIkWem4YXJ4ijVQAAIAAAACAAAAAgAEAAAADAAAAAA==';
+const faq = [
+  { q: 'What is a PSBT?', a: 'A Partially Signed Bitcoin Transaction: a file or text that holds a transaction while it is waiting for signatures. Wallets use it to pass a transaction to a hardware wallet, to other people in a multisig, or to an offline computer. It usually ends in .psbt, or is a long text that starts with “cHNidP”.' },
+  { q: 'Is it safe to paste my PSBT here?', a: 'A PSBT contains no private keys, and this page reads it entirely in your browser: nothing is sent anywhere. It does show which coins are yours and where they go, so treat it as private, and think twice before pasting it into sites that upload it. A fully signed one can be broadcast by anyone who has it.' },
+  { q: 'Can this page sign or send the transaction?', a: 'No. It only reads. Signing needs your private key, which this site never asks for. If a site asks you to “validate” a PSBT by entering your seed words, it is a scam.' },
+  { q: 'It looks fine here. Can I sign it?', a: 'This page tells you what the file says, which is a good second opinion. Your hardware wallet’s own screen is the final check, because it is the device that signs. Compare the address and amount there with what the recipient gave you.' },
+  { q: 'How does it know which output is my change?', a: 'Wallets often write into the file which key an output belongs to. If the same key fingerprint is also behind the coins being spent, the output is probably going back to the same wallet. This is a claim made by whoever created the file, and your own wallet or device can verify it. If the file says nothing, the tool guesses from the address types and amounts, and says that it is a guess.' },
+  { q: 'Why is the fee unknown?', a: 'The fee is what goes in minus what comes out. A raw transaction lists what comes out, but only points to the coins that go in. Press “Look up the amounts and the fee” to fetch them from mempool.space. A PSBT normally includes the amounts.' },
+  { q: 'What is a signature type (sighash)?', a: 'It says which parts of the transaction your signature protects. ALL (or DEFAULT for Taproot) protects everything and is what ordinary payments use. NONE and SINGLE leave some or all outputs open to change after you sign, and ANYONECANPAY lets others add inputs. The tool warns you when a file uses one of these.' },
+  { q: 'Which formats can it read?', a: 'PSBT version 0 (BIP-174) and version 2 (BIP-370), as base64, as hex or as a .psbt file, and raw transactions in hex, signed or not. Animated QR codes (UR or BBQr) cannot be pasted here: export the PSBT as a file or text instead.' },
+];
+---
+<Tool slug="bitcoin-psbt-decoder" title="Bitcoin PSBT Decoder — see what you are about to sign, in plain English" description="Paste a PSBT or raw Bitcoin transaction and see who gets paid, how much, the fee, the change and what looks risky, before you sign. Runs in your browser." h1="PSBT & transaction decoder" lead="Know what you are about to sign. Paste a PSBT or a raw transaction and see who gets how much, what the fee is, and what looks wrong." faq={faq}>
+  <Fragment slot="tool">
+    <NetworkSelect stay />
+    <form id="psbt-form">
+      <label for="psbt-input">PSBT or raw transaction</label>
+      <textarea id="psbt-input" class="mono" rows="5" placeholder="cHNidP8… (PSBT) or 0200000000… (transaction hex)" autocomplete="off" spellcheck="false" required></textarea>
+      <div class="row" style="margin-top:14px">
+        <div style="flex:0 1 auto"><button type="submit">Decode</button></div>
+        <div style="flex:0 1 auto"><button type="button" class="secondary" id="psbt-open">Open a .psbt file</button><input type="file" id="psbt-file" accept=".psbt,.txn,.txt,.hex" aria-label="PSBT file" hidden /></div>
+      </div>
+    </form>
+    <p class="small muted">🔒 Read in your browser. Nothing is sent anywhere, and no keys are needed. Try <a href={`#q=${encodeURIComponent(GOOD)}`}>an ordinary payment</a> or <a href={`#q=${encodeURIComponent(RISKY)}`}>one you should not sign</a> (made-up coins).</p>
+    <div id="psbt-result" class="result" aria-live="polite"></div>
+  </Fragment>
+
+  <h2>Why check a transaction before signing it?</h2>
+  <p>Your signature is the only thing that stands between your coins and whoever wrote the transaction. A wallet, a website or a business partner prepares it; you approve it. Once it is signed and confirmed, nobody can undo it. So the question to answer first is simple: <strong>who gets how much, and what does it cost?</strong></p>
+  <p>This page answers it from the file itself. It works for transactions made by Sparrow, Electrum, Bitcoin Core, multisig coordinators and hardware wallet apps, and for the ones made by this site’s <a href="../stuck-bitcoin-transaction/">CPFP builder</a>.</p>
+  <h3>What to look at</h3>
+  <ul>
+    <li><strong>Each address that gets paid.</strong> Malware can swap the address you copied for its own. Compare the whole address with the one you were given.</li>
+    <li><strong>The change.</strong> What is left over should come back to your own wallet. If an amount you do not recognise goes to an address your wallet does not know, stop.</li>
+    <li><strong>The fee.</strong> It is not written down anywhere: it is whatever the outputs leave over. A typing mistake can turn most of a coin into a fee, and miners do not have to return it.</li>
+    <li><strong>The signature type.</strong> With an unusual type, others can change parts of the transaction after you have signed it.</li>
+  </ul>
+  <h3>What this page cannot tell you</h3>
+  <p>A PSBT is written by whoever sent it to you, so what it says about itself is a claim. The page flags files that contradict themselves, and you can have the amounts double-checked on mempool.space. It cannot know who owns an address, whether an output marked as change really belongs to your wallet, or whether the coins have been spent in the meantime. Your wallet or hardware device knows your keys, so its screen has the last word.</p>
+
+  <Fragment slot="example">
+    <p>A wallet asks you to sign a payment of <strong>100,000 sats</strong> from a coin worth 250,000 sats. The file has a second output of 49,295 sats back to your wallet. That leaves 100,705 sats for the miner: a fee as large as the payment itself. The correct change was 149,295 sats, so one missing digit would have cost you 100,000 sats. The page puts this at the top, in red, before you sign.</p>
+  </Fragment>
+</Tool>
+<script>import '../../scripts/psbt.ts';</script>

@@ -29,6 +29,7 @@ const CHECK = 'bitcoin-address-checker';
 const QR = 'bitcoin-qr-code-generator';
 const QUANTUM = 'bitcoin-quantum-exposure-checker';
 const REQUEST = 'bitcoin-payment-request-decoder';
+const DECODE = 'bitcoin-psbt-decoder';
 
 function action(slug: string, label: string, q: string, net?: Net): Action {
   const tool = TOOLS.find((t) => t.slug === slug)!;
@@ -63,6 +64,8 @@ function address(raw: string, net?: Net): Found {
 /** Which of the things we name but cannot open as an address does a tool here read? */
 const READERS: Partial<Record<ForeignKind, (raw: string) => Action[]>> = {
   'lightning-invoice': (raw) => [action(REQUEST, 'Read it: how much, what for, until when', raw)],
+  psbt: (raw) => [action(DECODE, 'See what you are about to sign', raw)],
+  'raw-tx': (raw) => [action(DECODE, 'Read it: who gets paid, how much', raw)],
   pubkey: (raw) => [action(QUANTUM, 'What does a visible public key mean?', raw)],
 };
 

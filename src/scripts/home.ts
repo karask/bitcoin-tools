@@ -10,7 +10,7 @@ const out = $('#paste-result');
 function show(found: Found | null, asked: boolean) {
   out.replaceChildren();
   if (!found) {
-    if (asked) out.innerHTML = verdict('warn', 'We do not recognise that', '<p>Paste a Bitcoin address, a transaction ID, a Lightning invoice, a payment link or a link to a block explorer. Check that it was copied in full.</p>');
+    if (asked) out.innerHTML = verdict('warn', 'We do not recognise that', '<p>Paste a Bitcoin address, a transaction ID, a Lightning invoice, a payment link, a PSBT or a link to a block explorer. Check that it was copied in full.</p>');
     return;
   }
   if (!found.actions.length) { out.innerHTML = verdict(found.tone, found.title, found.text ? `<p>${esc(found.text)}</p>` : ''); return; }
