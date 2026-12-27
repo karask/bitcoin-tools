@@ -1,4 +1,5 @@
 ---
+import { createHash } from 'node:crypto';
 import '@fontsource-variable/inter';
 import '@fontsource-variable/space-grotesk';
 import '@fontsource-variable/jetbrains-mono';
@@ -15,6 +16,15 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
 const year = new Date().getFullYear();
 // Absolute URL for link previews (social crawlers ignore relative paths).
 const ogImage = new URL(base + 'og.png', Astro.site).href;
+// Runs before the first paint, so the page never flashes in the wrong theme. It is the only inline script:
+// the policy below allows exactly this text (by its hash) and the site's own files, so injected code cannot run.
+const themeScript = "try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}";
+const scriptSrc = import.meta.env.DEV ? "'unsafe-inline'" : `'sha256-${createHash('sha256').update(themeScript).digest('base64')}'`;
+const csp = [
+  "default-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self'",
+  `connect-src https://mempool.space${import.meta.env.DEV ? " 'self' ws:" : ''}`,
+  "img-src 'self' data:", "font-src 'self'", "style-src 'self' 'unsafe-inline'", `script-src 'self' ${scriptSrc}`,
+].join('; ');
 ---
 <!doctype html>
 <html lang="en">
@@ -35,11 +45,11 @@ const ogImage = new URL(base + 'og.png', Astro.site).href;
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:image" content={ogImage} />
   <meta name="theme-color" content="#08090c" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://mempool.space; img-src 'self' data:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content={csp} />
   <meta name="referrer" content="no-referrer" />
   <link rel="icon" href={`${base}favicon.svg`} type="image/svg+xml" />
   <link rel="sitemap" href={`${base}sitemap-index.xml`} />
-  <script is:inline>try { var t = localStorage.getItem('theme'); if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t; } catch (e) {}</script>
+  <script is:inline set:html={themeScript} />
   {jsonld.map((j) => <script type="application/ld+json" set:html={JSON.stringify(j)} />)}
 </head>
 <body>

@@ -1,4 +1,5 @@
 // Pure transaction logic. Data shapes follow the mempool.space (Esplora) REST API.
+import { dustFor, txVsize, type InputKind } from './sizes';
 import { ceilFee, cpfpPackage, type Ancestor } from './package';
 
 export interface Prevout { scriptpubkey: string; scriptpubkey_type: string; scriptpubkey_address?: string; value: number; }
@@ -38,21 +39,10 @@ export function usesTaproot(tx: Pick<Tx, 'vin' | 'vout'>): boolean {
   return tx.vin.some((i) => i.prevout?.scriptpubkey_type === 'v1_p2tr') || tx.vout.some((o) => o.scriptpubkey_type === 'v1_p2tr');
 }
 
-// ---- size estimation (vbytes) ----
-export type ScriptKind = 'p2wpkh' | 'p2tr' | 'p2sh-p2wpkh' | 'p2pkh';
-// Per-input/output vbytes (typical signatures; ECDSA sigs assumed 72 bytes worst case-ish).
-export const SIZES: Record<ScriptKind, { input: number; output: number; segwit: boolean }> = {
-  p2wpkh: { input: 68, output: 31, segwit: true },
-  p2tr: { input: 57.5, output: 43, segwit: true },
-  'p2sh-p2wpkh': { input: 91, output: 32, segwit: true },
-  p2pkh: { input: 148, output: 34, segwit: false },
-};
-/** Estimate vsize for a tx with all inputs/outputs of one kind. Overhead: 10 vB, +0.5 vB segwit marker/flag. */
-export function estimateVsize(kind: ScriptKind, inputs: number, outputs: number): number {
-  const s = SIZES[kind];
-  const overhead = 10 + (s.segwit ? 0.5 : 0);
-  return Math.ceil(overhead + inputs * s.input + outputs * s.output);
-}
+// ---- size and fee ----
+/** Estimate vsize for a transaction with all inputs and outputs of one kind. */
+export const estimateVsize = (kind: InputKind, inputs: number, outputs: number): number =>
+  txVsize(kind, inputs, kind === 'p2sh-p2wpkh' ? 'p2sh' : kind, outputs);
 export function totalFee(rate: number, vsize: number): number { return ceilFee(rate * vsize); }
 
 // ---- fee bumping ----
@@ -206,10 +196,4 @@ export function opReturnData(o: Vout): { hex: string; text: string | null } | nu
   const bytes = hex.match(/../g)?.map((h) => parseInt(h, 16)) ?? [];
   const printable = bytes.length > 0 && bytes.every((b) => (b >= 32 && b < 127) || b === 10);
   return { hex, text: printable ? String.fromCharCode(...bytes) : null };
-}
-
-/** Per-output-type dust limit (Bitcoin Core defaults at 3 sat/vB), keyed by mempool.space scriptpubkey_type. */
-export function dustFor(scriptType: string): number {
-  const m: Record<string, number> = { p2pkh: 546, p2sh: 540, v0_p2wpkh: 294, v0_p2wsh: 330, v1_p2tr: 330, p2pk: 546 };
-  return m[scriptType] ?? 546;
 }
