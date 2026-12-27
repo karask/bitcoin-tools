@@ -20,8 +20,8 @@ function run() {
   if (r.addressType) rows.push(['Address type', TYPE_LABEL[r.addressType] ?? r.addressType]);
   if (r.network) rows.push(['Network', r.network]);
   if (r.signatureType) rows.push(['Signature format', r.signatureType]);
-  if (r.recoveredAddress) rows.push(['Address recovered from signature', r.recoveredAddress]);
-  rows.push(['Scheme', 'BIP-137 / Electrum message signature']);
+  if (r.recoveredAddress) rows.push(['Address of the key that signed', r.recoveredAddress]);
+  if (r.scheme) rows.push(['Rules', r.scheme]);
   body += tech(`<table>${rows.map(([k, v]) => `<tr><td>${esc(k)}</td><td class="mono">${esc(v)}</td></tr>`).join('')}</table>`);
   out.innerHTML = verdict(kind, r.title, body);
 }

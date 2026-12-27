@@ -13,7 +13,7 @@ import Base from '../layouts/Base.astro';
     <tbody>
       <tr><td>Home page box and tool search</td><td>Nothing — what you paste is recognised in your browser</td><td>Never. If you then choose a tool, the row of that tool applies</td></tr>
       <tr><td>Address checker</td><td>Nothing — validation is local. The address is sent only if you press the optional “Look up balance” button</td><td>Only on that button</td></tr>
-      <tr><td>Quantum exposure checker</td><td>The address you enter (needed to see whether it has been spent from)</td><td>When you press “Check”</td></tr>
+      <tr><td>Quantum exposure checker</td><td>The address you enter (needed to see whether it has been spent from). If it has not, also the other addresses of the same key; if it is a script address that has, a request for its transactions</td><td>When you press “Check”</td></tr>
       <tr><td>Transaction explainer</td><td>The transaction ID you enter; BTC price</td><td>When you press “Explain”</td></tr>
       <tr><td>PSBT &amp; transaction decoder</td><td>Nothing by default. If you press the optional look-up button, the IDs of the earlier transactions whose coins are being spent, never the PSBT or transaction itself</td><td>Only on that button</td></tr>
       <tr><td>Payment status &amp; stuck transaction helper</td><td>The transaction ID or address you enter; fee rates and chain height. The CPFP builder sends the stuck txid (and fetches the raw parent for legacy outputs) — never your destination address, keys or the PSBT</td><td>When you press “Check”, and every 30 seconds while auto-refresh is on</td></tr>

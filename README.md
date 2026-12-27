@@ -7,7 +7,7 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | Tool | What it does |
 |---|---|
 | [Address checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-address-checker/) | Local validation: network, type, checksum/typo, bech32 vs bech32m |
-| [Quantum exposure checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-quantum-exposure-checker/) | Whether an address's public key is revealed on-chain |
+| [Quantum exposure checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-quantum-exposure-checker/) | Whether an address's public key is revealed on-chain, by itself, by another address of the same key, or in a spent script |
 | [Transaction explainer](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-transaction-explainer/) | Plain-English summary of any txid |
 | [PSBT & transaction decoder](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-psbt-decoder/) | What a PSBT (v0, v2) or raw transaction would do, before you sign it: payments, change, fee, signatures, risks |
 | [Payment status & stuck tx](https://kkarasavvas.com/bitcoin-tools/tools/stuck-bitcoin-transaction/) | Has it landed? txid or address status; wait / RBF / CPFP with target fees |
@@ -15,7 +15,7 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | [Receive address QR](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-qr-code-generator/) | BIP-21 payment link + QR from an address |
 | [Payment request decoder](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-payment-request-decoder/) | Decode bitcoin: URIs and Lightning BOLT11 invoices |
 | [Fee checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-fee-checker/) | Fee rates for ~10 min / ~1 h / ~1 day, total cost in sats, USD, EUR |
-| [Message verifier](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-message-verifier/) | Check a BIP-137 / Electrum signed message against an address |
+| [Message verifier](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-message-verifier/) | Check a signed message against an address: BIP-137 / Electrum and BIP-322 (single key, Taproot key path, SegWit multisig) |
 
 The box on the home page and the ⌘K search also take a pasted address, transaction ID, invoice, payment link, PSBT, raw transaction or block-explorer link, say what it is and offer the tools that fit (`src/lib/identify.ts`).
 
@@ -30,7 +30,7 @@ The box on the home page and the ⌘K search also take a pasted address, transac
 ```sh
 npm install
 npm run dev     # http://localhost:4321/bitcoin-tools/
-npm test        # vitest unit tests (BIP-173/350 vectors, RBF, CPFP, fee math, quantum classification)
+npm test        # vitest unit tests (BIP-173/350 vectors, RBF, CPFP, fee math, quantum classification, BIP-322 vectors)
 npm run check   # type check, .astro files included
 npm run build   # static output in dist/
 npm run test:e2e  # Playwright tests against dist/, so build first (once: npx playwright install chromium)

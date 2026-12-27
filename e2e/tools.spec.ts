@@ -77,6 +77,59 @@ test.describe('message verifier', () => {
   });
 });
 
+test.describe('message verifier, BIP-322', () => {
+  test('checks a Taproot signature locally', async ({ page, net }) => {
+    await page.goto(tool('bitcoin-message-verifier'));
+    await page.fill('#v-addr', 'bc1ppv609nr0vr25u07u95waq5lucwfm6tde4nydujnu8npg4q75mr5sxq8lt3');
+    await page.fill('#v-msg', 'Hello World');
+    await page.fill('#v-sig', 'AUHd69PrJQEv+oKTfZ8l+WROBHuy9HKrbFCJu7U1iK2iiEy1vMU5EfMtjc+VSHM7aU0SDbak5IUZRVno2P5mjSafAQ==');
+    await page.click('#v-form button[type=submit]');
+    await expect(page.locator('#v-result .verdict.ok')).toContainText('Signature matches this address');
+    await page.fill('#v-msg', 'Hello world');
+    await page.click('#v-form button[type=submit]');
+    await expect(page.locator('#v-result .verdict.bad')).toContainText('Signature does not match this address');
+    expect(net.asked).toEqual([]);
+  });
+});
+
+test.describe('quantum exposure', () => {
+  // One key as bc1q…, 1… and 3….
+  const SEGWIT = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', LEGACY = '1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH', WRAPPED = '3JvL6Ymt8MVWiCNHC7oWU6nLeHNJKLZGLN';
+  const none = { funded_txo_count: 0, funded_txo_sum: 0, spent_txo_count: 0, spent_txo_sum: 0, tx_count: 0 };
+  const stats = (address: string, received: number, spent: number) => ({ [`/address/${address}`]: { address, mempool_stats: none, chain_stats: { ...none, funded_txo_count: 1, funded_txo_sum: received, spent_txo_count: spent ? 1 : 0, spent_txo_sum: spent } } });
+  const check = async (page: import('@playwright/test').Page, address: string) => {
+    await page.goto(tool('bitcoin-quantum-exposure-checker'));
+    await page.fill('#q-input', address);
+    await page.click('#q-form button[type=submit]');
+  };
+  const card = '#q-result .verdict';
+
+  test('a key revealed through another address of the same key', async ({ page, net }) => {
+    net.serve({ ...stats(SEGWIT, 50_000, 0), ...stats(LEGACY, 1_000, 1_000), ...stats(WRAPPED, 0, 0) });
+    await check(page, SEGWIT);
+    await expect(page.locator(card)).toHaveAttribute('data-state', 'exposed');
+    await expect(page.locator(card)).toContainText(`the same public key also controls ${LEGACY}`);
+    await expect(page.locator('#q-result')).toContainText('Consider moving these funds');
+  });
+  test('says which addresses it looked at, and which it could not', async ({ page, net }) => {
+    net.serve({ ...stats(SEGWIT, 50_000, 0), ...stats(LEGACY, 0, 0), ...stats(WRAPPED, 0, 0) });
+    await check(page, SEGWIT);
+    await expect(page.locator(card)).toHaveAttribute('data-state', 'not-exposed');
+    await expect(page.locator(card)).toContainText('Neither has been spent from');
+    expect(net.asked).toEqual([SEGWIT, LEGACY, WRAPPED].map((a) => `/api/address/${a}`));
+    net.serve({ [`/address/${WRAPPED}`]: 500 });
+    await page.click('#q-form button[type=submit]');
+    await expect(page.locator(card)).toContainText('One thing is missing');
+    await expect(page.locator(card)).toContainText(WRAPPED);
+  });
+  test('reads the script of a spent 3… address', async ({ page, net }) => {
+    const vin = { txid: 'cd'.repeat(32), vout: 0, sequence: 0, is_coinbase: false, scriptsig: '160014751e76e8199196d454941c45d1b3a323f1433bd6', witness: ['30', '02'], prevout: { scriptpubkey: '', scriptpubkey_type: 'p2sh', scriptpubkey_address: WRAPPED, value: 1 } };
+    net.serve({ ...stats(WRAPPED, 5_000, 1_000), [`/address/${WRAPPED}/txs`]: [makeTx({ vin: [vin] })] });
+    await check(page, WRAPPED);
+    await expect(page.locator(card)).toContainText('wrapped SegWit address with a single key');
+  });
+});
+
 test.describe('fees', () => {
   test('keeps fractions of a sat', async ({ page, net }) => {
     net.serve({ '/v1/fees/precise': { fastestFee: 1.501, halfHourFee: 0.5, hourFee: 0.183, economyFee: 0.183, minimumFee: 0.183 } });

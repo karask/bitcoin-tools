@@ -178,7 +178,7 @@ input.mono, textarea.mono { font-family: var(--font-mono); font-size: .92rem; le
 .result { margin-top: 22px; animation: rise-in .35s cubic-bezier(.2,.8,.2,1); }
 .result:empty { display: none; }
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } }
-.verdict { position: relative; border-radius: 16px; padding: 18px 20px 18px 62px; margin: 12px 0; border: 1px solid transparent; }
+.verdict { position: relative; overflow-wrap: anywhere; border-radius: 16px; padding: 18px 20px 18px 62px; margin: 12px 0; border: 1px solid transparent; }
 .verdict::before { position: absolute; left: 18px; top: 17px; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font: 800 .95rem/1 var(--font); color: #0b0c0f; }
 .verdict p { margin: .4em 0 0; }
 .verdict.ok { background: var(--okbg); border-color: color-mix(in srgb, var(--ok) 32%, transparent); }
