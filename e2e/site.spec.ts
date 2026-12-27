@@ -18,6 +18,16 @@ test.describe('every page', () => {
   }
 });
 
+test('a long address in a result wraps', async ({ page }) => {
+  await page.goto('tools/bitcoin-message-verifier/');
+  await page.fill('#v-addr', 'bc1ppv609nr0vr25u07u95waq5lucwfm6tde4nydujnu8npg4q75mr5sxq8lt3');
+  await page.fill('#v-msg', 'Hello World');
+  await page.fill('#v-sig', 'AUHd69PrJQEv+oKTfZ8l+WROBHuy9HKrbFCJu7U1iK2iiEy1vMU5EfMtjc+VSHM7aU0SDbak5IUZRVno2P5mjSafAQ==');
+  await page.click('#v-form button[type=submit]');
+  await expect(page.locator('#v-result .verdict')).toBeVisible();
+  expect(await page.locator('#v-result .verdict').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+});
+
 test('the policy blocks code injected into a page', async ({ page }) => {
   await page.goto('');
   const csp = await page.locator('meta[http-equiv=Content-Security-Policy]').getAttribute('content');

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { verifyMessage, magicHash, SUPPORTED_TYPES, UNSUPPORTED_TYPES } from '../src/lib/message';
+import { verifyMessage, magicHash } from '../src/lib/message';
 import { hex } from '@scure/base';
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { p2pkh, p2wpkh, p2sh, p2tr } from '@scure/btc-signer';
@@ -102,10 +102,6 @@ describe('unsupported address types', () => {
     const r = verifyMessage('bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3', 'x', f.signature);
     expect(r.verdict).toBe('cant-check');
     expect(r.addressType).toBe('P2WSH');
-  });
-  it('SUPPORTED / UNSUPPORTED lists are consistent', () => {
-    expect(SUPPORTED_TYPES).toEqual(expect.arrayContaining(['P2PKH', 'P2WPKH', 'P2SH']));
-    expect(UNSUPPORTED_TYPES).toEqual(expect.arrayContaining(['P2TR', 'P2WSH']));
   });
 });
 

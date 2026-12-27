@@ -6,12 +6,12 @@
  * A PSBT is written by whoever sent it. What it says about itself (amounts, "this output is yours") is a claim:
  * the texts here say so, and the wallet or hardware device that signs has the last word.
  */
-import { RawTx } from '@scure/btc-signer';
 import { RawPSBTV0, RawPSBTV2 } from '@scure/btc-signer/psbt.js';
 import { base64, hex } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { describeForeign } from './foreign';
 import { fmtDate } from './format';
+import { NOTHING, parseTx, pushes, txidOf, type Raw, type RawOutput } from './raw-tx';
 import { equal, hash160, keyFits, multisig, scriptAddress, scriptType, witnessProgram } from './script';
 import { dustFor } from './sizes';
 import { describeLocktime, guessChange, locktimeEnforced, type Prevout, type Tx, type Vin, type Vout } from './tx';
@@ -49,14 +49,10 @@ export interface Decoded {
 
 // ---------------------------------------------------------------- reading
 
-const NOTHING = new Uint8Array(0);
 type Bytes = Uint8Array;
 type Der = { fingerprint: number; path: number[] };
 
-// What btc-signer's coders return. Its own types come out as `any` here, so the fields we read are written down.
-interface RawInput { txid: Bytes; index: number; finalScriptSig?: Bytes; sequence: number }
-interface RawOutput { amount: bigint; script: Bytes }
-interface Raw { version: number; segwitFlag?: boolean; inputs: RawInput[]; outputs: RawOutput[]; witnesses?: Bytes[][]; lockTime: number }
+// PSBT fields as btc-signer's raw coder returns them; see lib/raw-tx.ts.
 interface KeyMap { bip32Derivation?: [Bytes, Der][]; tapBip32Derivation?: [Bytes, { hashes: Bytes[]; der: Der }][]; redeemScript?: Bytes; witnessScript?: Bytes }
 interface InputMap extends KeyMap {
   nonWitnessUtxo?: Raw; witnessUtxo?: RawOutput; partialSig?: [Bytes, Bytes][]; sighashType?: number;
@@ -70,29 +66,9 @@ const HARD = 0x80000000;
 export const formatPath = (path: number[]) => ['m', ...path.map((n) => (n >= HARD ? `${n - HARD}'` : String(n)))].join('/');
 const key = (pub: Uint8Array, d: Der): Key => ({ pub, fingerprint: (d.fingerprint >>> 0).toString(16).padStart(8, '0'), path: formatPath(d.path) });
 
-/** Transaction ID: double SHA-256 of the transaction without witness data, shown byte-reversed. */
-function txidOf(tx: Raw): string {
-  const inputs = tx.inputs.map((i) => ({ ...i, finalScriptSig: i.finalScriptSig ?? NOTHING }));
-  const raw = RawTx.encode({ version: tx.version, segwitFlag: false, inputs, outputs: tx.outputs, witnesses: undefined, lockTime: tx.lockTime } as never);
-  return hex.encode(sha256(sha256(raw)).reverse());
-}
-
 /** Last byte of anything shaped like a DER signature: 30 len … sighash. */
 const ecdsaSighash = (x: Uint8Array) => (x.length >= 9 && x.length <= 73 && x[0] === 0x30 && x[1] === x.length - 3 ? x[x.length - 1] : null);
 
-/** Data pushes in a scriptSig, enough to find signatures and scripts. */
-function pushes(s: Uint8Array): Uint8Array[] {
-  const out: Uint8Array[] = [];
-  for (let i = 0; i < s.length;) {
-    const op = s[i++];
-    let len = op;
-    if (op === 0x4c) len = s[i++];
-    else if (op === 0x4d) { len = s[i] | (s[i + 1] << 8); i += 2; }
-    else if (op > 75) continue;
-    out.push(s.subarray(i, i + len)); i += len;
-  }
-  return out;
-}
 /** Signatures in a finished input that spends a plain multisig, or null if it is something else. */
 function multisigCount(scriptSig: Uint8Array, witness: Uint8Array[]): { have: number; needed: number } | null {
   const items = witness.length ? witness : pushes(scriptSig);
@@ -106,7 +82,7 @@ function finalSighashes(scriptSig: Uint8Array, witness: Uint8Array[], spent: Uin
 }
 
 function fromRaw(bytes: Uint8Array): Decoded {
-  const tx = RawTx.decode(bytes) as unknown as Raw;
+  const tx = parseTx(bytes);
   const inputs = tx.inputs.map((x, i): DecodedInput => {
     const witness = tx.witnesses?.[i] ?? [];
     const scriptSig = x.finalScriptSig ?? NOTHING;

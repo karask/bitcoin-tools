@@ -1,5 +1,6 @@
 /**
- * BIP-137 / Electrum-style Bitcoin message verification (verify only — never signs).
+ * Bitcoin message verification (verify only — never signs). A 65-byte signature is read as BIP-137 / Electrum,
+ * described here; anything else goes to lib/bip322.ts.
  *
  * Spec: https://github.com/bitcoin/bips/blob/master/bip-0137.mediawiki
  * Magic hash = double-SHA256( 0x18 || "Bitcoin Signed Message:\n" || CompactSize(len) || message )
@@ -9,14 +10,14 @@
  *   35–38 P2SH-P2WPKH, 39–42 P2WPKH.
  * In practice the claimed type is only a hint: Electrum always writes 27–34, whatever the address type.
  * What proves control is the recovered key, so we derive the address type that was asked about from it.
- *
- * Taproot (bc1p…) and bare script hashes need BIP-322 / script knowledge — we refuse those.
+ * BIP-137 knows no Taproot and no multisig; those need BIP-322.
  */
 import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { base64 } from '@scure/base';
-import { p2pkh, p2wpkh, p2sh, NETWORK, TEST_NETWORK } from '@scure/btc-signer';
-import { decodeAddress, type AddressType, type Network } from './address';
+import { Address, OutScript, p2pkh, p2wpkh, p2sh, NETWORK, TEST_NETWORK } from '@scure/btc-signer';
+import { decodeAddress, type AddressInfo, type AddressType, type Network } from './address';
+import { verifyBip322 } from './bip322';
 
 export type SigAddressType = 'p2pkh-uncompressed' | 'p2pkh-compressed' | 'p2sh-p2wpkh' | 'p2wpkh';
 export type VerifyVerdict = 'yes' | 'no' | 'cant-check';
@@ -25,6 +26,8 @@ export interface VerifyResult {
   verdict: VerifyVerdict;
   title: string;
   reason: string;
+  /** Which rules the signature was checked against. */
+  scheme?: string;
   addressType?: AddressType;
   signatureType?: SigAddressType;
   /** Address derived from the recovered key + signature header (shown when it differs). */
@@ -33,11 +36,6 @@ export interface VerifyResult {
 }
 
 const SIG_TYPE: SigAddressType[] = ['p2pkh-uncompressed', 'p2pkh-compressed', 'p2sh-p2wpkh', 'p2wpkh'];
-/** Address types this tool can verify with BIP-137. */
-export const SUPPORTED_TYPES: AddressType[] = ['P2PKH', 'P2SH', 'P2WPKH'];
-/** Address types we refuse rather than guess. */
-export const UNSUPPORTED_TYPES: AddressType[] = ['P2TR', 'P2WSH', 'P2A', 'future-segwit'];
-
 function compactSize(n: number): Uint8Array {
   if (n < 0 || !Number.isInteger(n)) throw new Error('Invalid length');
   if (n < 253) return Uint8Array.of(n);
@@ -72,18 +70,10 @@ export function magicHash(message: string): Uint8Array {
   return sha256(sha256(buf));
 }
 
-function decodeBip137Signature(rawB64: string): { recid: number; type: SigAddressType; compact: Uint8Array } | { error: string } {
-  const cleaned = rawB64.replace(/\s+/g, '');
-  if (!cleaned) return { error: 'Paste a signature (usually a long base64 string from a wallet’s “sign message” feature).' };
-  let bytes: Uint8Array;
-  try { bytes = base64.decode(cleaned); }
-  catch { return { error: 'The signature is not valid base64. Copy it again from the wallet that produced it.' }; }
-  if (bytes.length !== 65) {
-    return { error: `A BIP-137 signature is exactly 65 bytes; this one decoded to ${bytes.length}. It may be incomplete, or a different format (for example BIP-322), which this tool does not check.` };
-  }
+function decodeBip137Signature(bytes: Uint8Array): { recid: number; type: SigAddressType; compact: Uint8Array } | { error: string } {
   const header = bytes[0];
   if (header < 27 || header > 42) {
-    return { error: `The signature’s type byte is ${header}, which is outside the BIP-137 range (27–42). This tool only checks Electrum / BIP-137 message signatures.` };
+    return { error: `The signature’s type byte is ${header}, which is outside the BIP-137 range (27–42). It may have been altered, or belong to another coin.` };
   }
   const recid = (header - 27) & 3;
   const type = SIG_TYPE[Math.floor((header - 27) / 4)]!;
@@ -95,6 +85,9 @@ function decodeBip137Signature(rawB64: string): { recid: number; type: SigAddres
 }
 
 const BTC_NET: Record<Network, typeof NETWORK> = { mainnet: NETWORK, 'testnet/signet': TEST_NETWORK, regtest: { ...TEST_NETWORK, bech32: 'bcrt' } };
+
+const BIP137 = 'BIP-137 / Electrum';
+const PROVES = (address: string) => `Whoever produced this signature controls the private key for ${address}. That proves they can spend coins sent to it (assuming the key has not been stolen since), for this exact message. It does not prove anything about any other message or address.`;
 
 function addressFor(pub: Uint8Array, type: SigAddressType, network: Network): string {
   const net = BTC_NET[network];
@@ -110,8 +103,30 @@ const FORMS: Record<'P2PKH' | 'P2WPKH' | 'P2SH', SigAddressType[]> = {
   P2PKH: ['p2pkh-compressed', 'p2pkh-uncompressed'], P2WPKH: ['p2wpkh'], P2SH: ['p2sh-p2wpkh'],
 };
 
+/** Check with BIP-322, for signatures that are not 65 bytes long. */
+function verifyModern(addr: AddressInfo, message: string, signature: string): VerifyResult {
+  const script = OutScript.encode(Address(BTC_NET[addr.network]).decode(addr.address));
+  const r = verifyBip322(message, script, signature);
+  const base = { scheme: `BIP-322, ${r.format}`, addressType: addr.type, network: addr.network };
+  if (r.outcome !== 'valid') {
+    if (r.outcome === 'unsupported') return { ...base, verdict: 'cant-check', title: 'This signature cannot be checked here', reason: r.why };
+    let other: string | undefined;
+    // The bytes in the place of the key may be no key at all; then there is no address to name.
+    try { if (r.otherKey) other = addressFor(r.otherKey, FORMS[addr.type as keyof typeof FORMS][0], addr.network); } catch { /* keep the general reason */ }
+    return {
+      ...base, verdict: 'no', title: 'Signature does not match this address', recoveredAddress: other,
+      reason: `${other ? `The signature carries the public key of a different address (${other}).` : r.why} That does not prove control of ${addr.address}. Check that you have the exact text: every space, line break and capital letter counts.`,
+    };
+  }
+  const ms = r.multisig;
+  return {
+    ...base, verdict: 'yes', title: 'Signature matches this address',
+    reason: [ms ? `This is a multisig address, and ${ms.m} of its ${ms.n} keys signed this exact message, which is as many as it takes to spend from it. It does not prove anything about any other message or address.` : PROVES(addr.address), ...r.notes].join(' '),
+  };
+}
+
 /**
- * Verify that `signature` is a BIP-137 signature of `message` by the key behind `address`.
+ * Verify that `signature` is a signature of `message` by the key (or keys) behind `address`.
  * Never asks for or handles private keys. Pure crypto — no network.
  */
 export function verifyMessage(address: string, message: string, signature: string): VerifyResult {
@@ -119,23 +134,27 @@ export function verifyMessage(address: string, message: string, signature: strin
   if (!addr.valid) {
     return { verdict: 'cant-check', title: 'Not a valid Bitcoin address', reason: addr.error + (addr.hint ? ` ${addr.hint}` : '') };
   }
-  if (addr.type === 'P2TR') {
+  if (addr.type === 'P2A' || addr.type === 'future-segwit') {
     return {
-      verdict: 'cant-check', title: 'Taproot addresses are not supported here',
-      reason: 'BIP-137 message signatures were designed for legacy and SegWit single-key addresses. Taproot (bc1p…) uses a different scheme (BIP-322). This tool will not guess — ask the signer for a BIP-322 signature, or use a wallet that verifies Taproot messages.',
+      verdict: 'cant-check', title: 'This kind of address cannot sign messages',
+      reason: 'It does not belong to a key that this page knows how to check a signature against.',
       addressType: addr.type, network: addr.network,
     };
   }
-  if (addr.type === 'P2WSH' || addr.type === 'P2A' || addr.type === 'future-segwit') {
+  const cleaned = signature.replace(/\s+/g, '');
+  if (!cleaned) return { verdict: 'cant-check', title: 'No signature yet', reason: 'Paste the signature: a long base64 text from a wallet’s “sign message” feature.', addressType: addr.type, network: addr.network };
+  let bytes: Uint8Array | null = null;
+  try { bytes = base64.decode(cleaned); } catch { /* perhaps one with a BIP-322 prefix */ }
+  if (bytes?.length !== 65) return verifyModern(addr, message, cleaned);
+
+  if (addr.type === 'P2TR' || addr.type === 'P2WSH') {
     return {
-      verdict: 'cant-check', title: 'This address type cannot be checked with BIP-137',
-      reason: addr.type === 'P2WSH'
-        ? 'This is a SegWit script address (usually multisig). BIP-137 only covers single-key addresses. Checking it needs the full script and BIP-322.'
-        : 'This address type does not use a single public key the way BIP-137 expects, so this tool cannot verify a message against it.',
-      addressType: addr.type, network: addr.network,
+      verdict: 'cant-check', title: `This signature type does not work for ${addr.type === 'P2TR' ? 'a Taproot' : 'this'} address`,
+      reason: `This is an older kind of signature (BIP-137), which only exists for addresses with a single key that start with 1, 3 or bc1q. ${addr.type === 'P2TR' ? 'Taproot addresses (bc1p…)' : 'Script addresses (long bc1q…, usually multisig)'} need a BIP-322 signature. We will not guess: ask the signer for one of those.`,
+      scheme: BIP137, addressType: addr.type, network: addr.network,
     };
   }
-  const sig = decodeBip137Signature(signature);
+  const sig = decodeBip137Signature(bytes);
   if ('error' in sig) {
     return { verdict: 'cant-check', title: 'Could not read the signature', reason: sig.error, addressType: addr.type, network: addr.network };
   }
@@ -148,7 +167,7 @@ export function verifyMessage(address: string, message: string, signature: strin
     return {
       verdict: 'no', title: 'Signature is not valid',
       reason: 'The signature bytes do not recover a public key for this message. It was not produced by BIP-137 signing of this exact text, or it has been altered.',
-      addressType: addr.type, signatureType: sig.type, network: addr.network,
+      scheme: BIP137, addressType: addr.type, signatureType: sig.type, network: addr.network,
     };
   }
 
@@ -164,8 +183,8 @@ export function verifyMessage(address: string, message: string, signature: strin
     return {
       verdict: 'yes',
       title: 'Signature matches this address',
-      reason: `Whoever produced this signature controls the private key for ${claimed}. That proves they can spend coins sent to it (assuming the key has not been stolen since), for this exact message. It does not prove anything about any other message or address.${p2shNote}`,
-      addressType: addr.type, signatureType: matched, recoveredAddress: claimed, network: addr.network,
+      reason: PROVES(claimed) + p2shNote,
+      scheme: BIP137, addressType: addr.type, signatureType: matched, recoveredAddress: claimed, network: addr.network,
     };
   }
 
@@ -175,6 +194,6 @@ export function verifyMessage(address: string, message: string, signature: strin
     verdict: 'no',
     title: 'Signature does not match this address',
     reason: `Under this message the signature recovers to a different address (${recoveredAddress}). That does not prove control of ${claimed}. Either another key signed it, or the message is not exactly the text that was signed: every space, line break and capital letter counts.`,
-    addressType: addr.type, signatureType: sig.type, recoveredAddress, network: addr.network,
+    scheme: BIP137, addressType: addr.type, signatureType: sig.type, recoveredAddress, network: addr.network,
   };
 }

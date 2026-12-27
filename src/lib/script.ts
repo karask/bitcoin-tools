@@ -69,9 +69,13 @@ export function keyFits(script: Uint8Array, pub: Uint8Array): boolean | null {
   switch (scriptType(script)) {
     case 'p2pkh': return equal(script.subarray(3, 23), hash160(pub));
     case 'v0_p2wpkh': return compressed && equal(script.subarray(2), hash160(pub));
-    case 'p2sh': return compressed && equal(script, wrappedSegwit(pub));
+    case 'p2sh': return compressed && equal(script, keyScripts(hash160(pub)).wrapped);
     default: return null;
   }
 }
-/** Script of the wrapped SegWit (3…) address of a public key. */
-const wrappedSegwit = (pub: Uint8Array) => Uint8Array.of(0xa9, 20, ...hash160(Uint8Array.of(0, 20, ...hash160(pub))), 0x87);
+/** The three output scripts that lock coins to one compressed public key, given its hash. All show only hashes. */
+export const keyScripts = (hash: Uint8Array) => ({
+  legacy: Uint8Array.of(0x76, 0xa9, 20, ...hash, 0x88, 0xac),
+  segwit: Uint8Array.of(0, 20, ...hash),
+  wrapped: Uint8Array.of(0xa9, 20, ...hash160(Uint8Array.of(0, 20, ...hash)), 0x87),
+});
