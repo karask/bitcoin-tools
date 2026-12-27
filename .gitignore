@@ -3,3 +3,5 @@ dist/
 .astro/
 .qa/
 test-report-*.md
+test-results/
+playwright-report/

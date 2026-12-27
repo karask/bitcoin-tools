@@ -1,5 +1,6 @@
 import { getFees, getPrices, type Prices } from '../lib/api';
-import { estimateVsize, totalFee, type ScriptKind, type RecommendedFees } from '../lib/tx';
+import { estimateVsize, totalFee, type RecommendedFees } from '../lib/tx';
+import type { InputKind } from '../lib/sizes';
 import { fmtSats, fmtFiat, fmtRate, esc } from '../lib/format';
 import { $, loading, showError, stat, tech } from './ui';
 
@@ -14,7 +15,7 @@ function render() {
   if (!fees) return;
   const n = Math.max(1, Math.min(500, Number(ins.value) || 1));
   const m = Math.max(1, Math.min(500, Number(outs.value) || 1));
-  const vsize = estimateVsize(kind.value as ScriptKind, n, m);
+  const vsize = estimateVsize(kind.value as InputKind, n, m);
   const rows: [string, string, number][] = [
     ['Fast', 'next block, ~10 minutes', fees.fastestFee],
     ['Normal', 'within ~1 hour', fees.hourFee],

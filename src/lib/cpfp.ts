@@ -2,15 +2,9 @@
 import { Transaction, OutScript, Address, NETWORK, TEST_NETWORK } from '@scure/btc-signer';
 import { hex, base64 } from '@scure/base';
 import type { Ancestor } from './package';
+import { DUST, txVsize, type InputKind, type OutKind } from './sizes';
 
-export type InputKind = 'p2wpkh' | 'p2tr' | 'p2sh-p2wpkh' | 'p2pkh';
-export type OutKind = 'p2wpkh' | 'p2tr' | 'p2sh' | 'p2pkh' | 'p2wsh';
-
-// Typical vbytes (ECDSA sig ≈72 B worst-ish; Taproot key-path 64-B Schnorr sig).
-export const INPUT_VB: Record<InputKind, number> = { p2wpkh: 68, p2tr: 57.5, 'p2sh-p2wpkh': 91, p2pkh: 148 };
-export const OUTPUT_VB: Record<OutKind, number> = { p2wpkh: 31, p2tr: 43, p2sh: 32, p2pkh: 34, p2wsh: 43 };
-/** Bitcoin Core default dust thresholds at 3 sat/vB dust relay fee. */
-export const DUST: Record<OutKind, number> = { p2pkh: 546, p2sh: 540, p2wpkh: 294, p2wsh: 330, p2tr: 330 };
+export type { InputKind, OutKind };
 
 /** mempool.space scriptpubkey_type → input kind we can size. P2SH needs the user to confirm it's wrapped SegWit. */
 export function inputKindFromType(t: string, p2shIsWrappedSegwit = false): InputKind | null {
@@ -25,10 +19,7 @@ export function outKindFromAddressType(t: string): OutKind | null {
 }
 
 /** 1-input → 1-output child vsize (rounded up). */
-export function childVsize(input: InputKind, output: OutKind): number {
-  const segwit = input !== 'p2pkh';
-  return Math.ceil(10 + (segwit ? 0.5 : 0) + INPUT_VB[input] + OUTPUT_VB[output]);
-}
+export const childVsize = (input: InputKind, output: OutKind): number => txVsize(input, 1, output, 1);
 
 export { cpfpPackage, type Ancestor, type PackageInput, type PackageResult } from './package';
 

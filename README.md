@@ -28,14 +28,18 @@ Simple, private Bitcoin tools that explain every result in plain English.
 npm install
 npm run dev     # http://localhost:4321/bitcoin-tools/
 npm test        # vitest unit tests (BIP-173/350 vectors, RBF, CPFP, fee math, quantum classification)
+npm run check   # type check, .astro files included
 npm run build   # static output in dist/
+npm run test:e2e  # Playwright tests against dist/, so build first (once: npx playwright install chromium)
 ```
+
+Needs Node 22.23.4 or newer. The browser tests answer for mempool.space themselves (`e2e/fixtures.ts`) and fail if a page contacts any other host, breaks the content security policy, scrolls sideways on a phone or has an accessibility problem axe can detect.
 
 Pure logic lives in `src/lib/` (tested); small client-side scripts in `src/scripts/`; pages in `src/pages/`; shared UI (toolbox sidebar, ⌘K search, hero art, icons) in `src/components/`.
 
 To add a tool, add an entry to `TOOLS` in `src/lib/tools.ts` (order and category matter) and create its page in `src/pages/tools/`. It then appears in the toolbox sidebar and the ⌘K search automatically.
 
-Deployment: pushing to `main` runs tests and deploys to GitHub Pages (`.github/workflows/deploy.yml`).
+Deployment: pushing to `main` runs the same checks as a pull request and deploys to GitHub Pages (`.github/workflows/deploy.yml`).
 For a custom domain, build with `SITE=https://example.com BASE=/` and add `public/CNAME`.
 
 ## License
