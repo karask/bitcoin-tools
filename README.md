@@ -14,6 +14,7 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | [Receive address QR](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-qr-code-generator/) | BIP-21 payment link + QR from an address |
 | [Payment request decoder](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-payment-request-decoder/) | Decode bitcoin: URIs and Lightning BOLT11 invoices |
 | [Fee checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-fee-checker/) | Fee rates for ~10 min / ~1 h / ~1 day, total cost in sats, USD, EUR |
+| [Message verifier](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-message-verifier/) | Check a BIP-137 / Electrum signed message against an address |
 
 ## Privacy stance
 

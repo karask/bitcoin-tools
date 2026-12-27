@@ -14,7 +14,11 @@ export interface BuildBip21Opts {
   amountBtc?: number | string | null;
   label?: string;
   message?: string;
-  /** Uppercase the scheme and bech32 address (smaller QR). Legacy Base58 stays as-is. */
+  /**
+   * Upper-case the whole link for a smaller QR. Only done when it is safe: a bech32 address and nothing
+   * else. Base58 addresses are case-sensitive, and older wallets ignore an upper-case "AMOUNT=", so the
+   * payer would be asked for no amount at all.
+   */
   uppercase?: boolean;
 }
 
@@ -51,21 +55,14 @@ export function buildBip21(opts: BuildBip21Opts): string {
   const addr = opts.address.trim();
   if (!addr) throw new Error('Address is required');
   const isBech = /^(bc|tb|bcrt)1/i.test(addr);
-  let address = opts.uppercase && isBech ? addr.toUpperCase() : addr;
   const q: string[] = [];
   if (opts.amountBtc !== undefined && opts.amountBtc !== null && opts.amountBtc !== '') {
     q.push(`amount=${formatBip21Amount(opts.amountBtc)}`);
   }
   if (opts.label) q.push(`label=${encodeURIComponent(opts.label)}`);
   if (opts.message) q.push(`message=${encodeURIComponent(opts.message)}`);
-  let uri = q.length ? `bitcoin:${address}?${q.join('&')}` : `bitcoin:${address}`;
-  if (opts.uppercase) {
-    // Whole-URI upper case → denser alphanumeric QR. Legacy Base58 addresses are
-    // case-sensitive, so only the scheme (and query keys/values) flip for those.
-    if (isBech) uri = uri.toUpperCase();
-    else uri = 'BITCOIN' + uri.slice('bitcoin'.length);
-  }
-  return uri;
+  if (q.length) return `bitcoin:${addr}?${q.join('&')}`;
+  return opts.uppercase && isBech ? `bitcoin:${addr}`.toUpperCase() : `bitcoin:${addr}`;
 }
 
 export function parseBip21(raw: string): Bip21Parts {

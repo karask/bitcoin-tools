@@ -1,5 +1,6 @@
 import { bech32, bech32m, base58 } from '@scure/base';
 import { sha256 } from '@noble/hashes/sha2.js';
+import { describeForeign } from './foreign';
 
 export type Network = 'mainnet' | 'testnet/signet' | 'regtest';
 export type AddressType = 'P2PKH' | 'P2SH' | 'P2WPKH' | 'P2WSH' | 'P2TR' | 'P2A' | 'future-segwit';
@@ -45,16 +46,14 @@ function decodeSegwit(input: string): AddressResult {
   }
   if (input === input.toUpperCase()) warnings.push('This address is written in upper case. That is valid (it is sometimes used in QR codes), but most wallets display it in lower case.');
   if (lower.length > 90) return err(address, 'This address is too long to be a valid Bitcoin address.', 'Check that nothing extra was pasted before or after it.');
-  const sep = lower.lastIndexOf('1');
-  if (sep < 1) return err(address, 'This does not look like a Bitcoin address.');
-  const hrp = lower.slice(0, sep);
-  const data = lower.slice(sep + 1);
+  // The prefix is known, so a later "1" is a mistyped character and not the separator.
+  const hrp = lower.slice(0, lower.indexOf('1'));
+  const data = lower.slice(hrp.length + 1);
   const network = HRP[hrp];
-  if (!network) return err(address, `The prefix "${hrp}" is not a Bitcoin network prefix.`, 'Bitcoin addresses of this kind start with "bc1" (mainnet), "tb1" (testnet/signet) or "bcrt1" (regtest). This may be an address for a different coin.');
   const bad = [...data].find((c) => !BECH32_CHARSET.includes(c));
   if (bad !== undefined) {
     return err(address, `The character "${bad}" can never appear in this kind of address.`,
-      'Bech32 addresses never contain "1" (after the prefix), "b", "i" or "o", so a typo is likely — for example "o" instead of "0", or "i"/"b" instead of "l"/"6". Copy and paste the address instead of typing it.');
+      'Bech32 addresses never contain "1" (after the prefix), "b", "i" or "o", so a typo is likely — for example "o" instead of "0", "1" or "i" instead of "l", or "b" instead of "6". Copy and paste the address instead of typing it.');
   }
   if (data.length < 6) return err(address, 'This address is too short.', 'Part of it may be missing.');
   const d32 = bech32.decodeUnsafe(lower as `${string}1${string}`, 90);
@@ -90,7 +89,8 @@ function decodeSegwit(input: string): AddressResult {
     type = 'future-segwit';
     warnings.push(`This is a valid address for SegWit version ${version}, which has no defined spending rules yet. Coins sent here may be spendable by anyone or lost. Do not send to it unless you know exactly why.`);
   }
-  return { valid: true, address, network, type, encoding, witnessVersion: version, program, warnings };
+  // Lower case is the canonical form: block explorers and other wallets return addresses that way.
+  return { valid: true, address: lower, network, type, encoding, witnessVersion: version, program, warnings };
 }
 
 function decodeBase58(input: string): AddressResult {
@@ -125,13 +125,12 @@ function decodeBase58(input: string): AddressResult {
 export function decodeAddress(raw: string): AddressResult {
   const input = raw.trim();
   if (!input) return err(raw, 'Please enter an address.');
+  const foreign = describeForeign(input);
+  if (foreign) return err(raw, foreign.title + '.', foreign.hint);
   if (/\s/.test(input)) return err(raw, 'The address contains spaces or line breaks.', 'Remove any spaces — a real address is one continuous string.');
   const lower = input.toLowerCase();
   if (lower.startsWith('bitcoin:')) return err(raw, 'This is a payment link (bitcoin: URI), not a bare address.', 'Remove the "bitcoin:" part and anything after a "?" to check the address itself.');
   if (/^(bc|tb|bcrt)1/.test(lower)) return decodeSegwit(input);
-  if (/^[0-9a-f]+$/i.test(input) && (input.length === 66 || input.length === 130)) {
-    return err(raw, 'This looks like a public key, not an address.', 'Public keys are not used as addresses by modern wallets.');
-  }
   return decodeBase58(input);
 }
 

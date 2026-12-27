@@ -196,9 +196,9 @@ export function decodeBolt11(raw: string, now = Math.floor(Date.now() / 1000)): 
   const dataWords = words.slice(0, words.length - 104);
   const sigWords = words.slice(words.length - 104);
 
-  // timestamp: first 35 bits = 7 words
+  // timestamp: first 35 bits = 7 words. Bitwise operators work on 32 bits and would wrap in 2038.
   let t = 0;
-  for (let i = 0; i < 7; i++) t = (t << 5) | dataWords[i];
+  for (let i = 0; i < 7; i++) t = t * 32 + dataWords[i];
   const timestamp = t;
 
   let paymentHash: string | null = null;

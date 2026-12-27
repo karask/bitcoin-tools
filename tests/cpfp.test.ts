@@ -22,6 +22,30 @@ describe('package math', () => {
     const r = cpfpPackage({ parentFee: 100000, parentVsize: 200, childVsize: 110, targetRate: 0.5, minRelay: 1 });
     expect(r.childFee).toBe(110); expect(r.reason).toBe('min-relay');
   });
+  // Miners take a well-paying ancestor on its own; averaging it in would leave the payment stuck.
+  describe('an ancestor that already pays more than the target', () => {
+    const p = { parentFee: 200, parentVsize: 200, childVsize: 110, targetRate: 10 };
+    const rich = { fee: 100_000, vsize: 1000 };
+    it('does not lower the fee the child has to pay', () => {
+      const r = cpfpPackage({ ...p, ancestors: [rich] });
+      expect(r.childFee).toBe(2900); expect(r.packageRate).toBeCloseTo(10);
+    });
+    it('does not make the stuck transaction look healthy', () => {
+      expect(cpfpPackage({ ...p, ancestors: [rich] }).currentRate).toBe(1);
+    });
+    it('does not hide a second ancestor that pays too little', () => {
+      expect(cpfpPackage({ ...p, ancestors: [rich, { fee: 300, vsize: 150 }] }).childFee).toBe(4100);
+    });
+  });
+  it('a parent that pays for its cheap ancestor needs no top-up', () => {
+    // 40 sat/vB parent, 1 sat/vB ancestor: together (8000 + 200) / 400 = 20.5
+    const r = cpfpPackage({ parentFee: 8000, parentVsize: 200, ancestors: [{ fee: 200, vsize: 200 }], childVsize: 110, targetRate: 20 });
+    expect(r.currentRate).toBeCloseTo(20.5); expect(r.childFee).toBe(2200); expect(r.reason).toBe('child-self');
+  });
+  it('target and result agree for fractional rates', () => {
+    const r = cpfpPackage({ parentFee: 30, parentVsize: 200, childVsize: 110, targetRate: 0.7, minRelay: 0.183 });
+    expect(r.childFee).toBe(187); expect(r.packageRate).toBeGreaterThanOrEqual(0.7);
+  });
 });
 
 describe('child vsize', () => {
@@ -109,5 +133,20 @@ describe('ancestor loading (refuse on failure)', () => {
     expect(r.ok && r.ancestors).toEqual([{ fee: 300, vsize: 150 }]);
     const pkg = cpfpPackage({ parentFee: 200, parentVsize: 200, ancestors: r.ok ? r.ancestors : [], childVsize: 110, targetRate: 10 });
     expect(pkg.childFee).toBe(4100); expect(pkg.packageVsize).toBe(460);
+  });
+});
+
+import { childVersion, trucObstacle } from '../src/lib/cpfp';
+describe('TRUC (version 3) parents, BIP-431', () => {
+  const script = hex.encode(p2wpkh(PUB).script);
+  const build = (parentVersion?: number) => roundTrip(buildChildPsbt({ parentTxid: TXID, vout: 0, value: 50000, scriptHex: script, kind: 'p2wpkh', destination: DEST, sendValue: 49000, mainnet: true, parentVersion }).base64);
+  it('the child takes version 3, and only then', () => {
+    expect(build(3).version).toBe(3);
+    expect(build(2).version).toBe(2); expect(build(1).version).toBe(2); expect(build().version).toBe(2);
+    expect(childVersion(3)).toBe(3);
+  });
+  it('refuses when the chain is already two long', () => {
+    expect(trucObstacle(3, 1)).toMatch(/version 3/);
+    expect(trucObstacle(3, 0)).toBeNull(); expect(trucObstacle(2, 5)).toBeNull();
   });
 });

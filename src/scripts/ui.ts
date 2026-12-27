@@ -1,4 +1,5 @@
 import { esc } from '../lib/format';
+import { hideValues, linkValues, type LinkValues } from '../lib/link';
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector(sel) as T;
 export function loading(el: HTMLElement, msg = 'Loading…') { el.innerHTML = `<p class="muted" role="status"><span class="spinner" aria-hidden="true"></span> ${esc(msg)}</p>`; }
 export function showError(el: HTMLElement, e: unknown) {
@@ -20,8 +21,23 @@ export function onSubmit(form: HTMLFormElement, fn: () => Promise<void> | void) 
     try { await fn(); } finally { if (btn) btn.disabled = false; }
   });
 }
-/** Prefill input from ?q= and submit. */
-export function fromQuery(input: HTMLInputElement, form: HTMLFormElement) {
-  const q = new URLSearchParams(location.search).get('q');
-  if (q) { input.value = q; form.requestSubmit(); }
+// Old-style links (?q=…) keep working, but take the value out of the address right away so a reload,
+// a bookmark or a copied link no longer sends it to the web host.
+const hidden = hideValues(location.href);
+if (hidden) history.replaceState(history.state, '', hidden);
+
+/** Run `fn` with the values in the link: now, and whenever a link on this page changes them. */
+export function onLinkValues(fn: (v: LinkValues) => void) {
+  const read = () => fn(linkValues(location.href));
+  addEventListener('hashchange', read);
+  // Following the same link twice changes nothing in the address, so there is no hashchange to react to.
+  document.addEventListener('click', (e) => {
+    const a = (e.target as Element).closest?.('a');
+    if (a?.hash && a.href === location.href) read();
+  });
+  read();
+}
+/** Prefill the input from #q= and submit. */
+export function fromLink(input: HTMLInputElement, form: HTMLFormElement) {
+  onLinkValues(({ q }) => { if (q) { input.value = q; form.requestSubmit(); } });
 }

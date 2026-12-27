@@ -3,7 +3,7 @@ import { decodeBolt11, looksLikeBolt11, type Bolt11Invoice } from '../lib/bolt11
 import { decodeAddress, networkWarning, TYPE_LABEL } from '../lib/address';
 import { getPrices } from '../lib/api';
 import { SATS, fmtSats, fmtFiat, fmtDate, esc } from '../lib/format';
-import { $, verdict, stat, tech, onSubmit } from './ui';
+import { $, verdict, stat, tech, onSubmit, onLinkValues } from './ui';
 
 const form = $<HTMLFormElement>('#pr-form');
 const input = $<HTMLInputElement>('#pr-input');
@@ -80,7 +80,7 @@ function decode() {
     } else if (decodeAddress(raw).valid) {
       html = onchainHtml(raw, undefined) + '<p class="small muted">That is a plain address, not a full payment request — there is no amount or label to decode.</p>';
     } else if (/^ln(url|o)/i.test(raw) || /@/.test(raw)) {
-      html = verdict('warn', 'Not supported yet', '<p>This looks like an LNURL, BOLT12 offer or Lightning address. Those need contacting a server or node to resolve, which this tool deliberately never does. Only BOLT11 invoices (lnbc…) and bitcoin: links are decoded.</p>');
+      html = verdict('warn', 'Not supported yet', '<p>This looks like an LNURL, a BOLT12 offer or a Lightning address. An LNURL or a Lightning address has to be looked up on the recipient’s server, which this tool deliberately never does. An offer (lno1…) can be read offline, but this tool does not do that yet. Only BOLT11 invoices (lnbc…) and bitcoin: links are decoded.</p>');
     } else {
       html = verdict('bad', 'Not a recognised payment request', '<p>Paste a link starting with <code>bitcoin:</code>, a Lightning invoice starting with <code>lnbc</code> (or <code>lightning:</code>), or a Bitcoin address.</p>');
     }
@@ -94,5 +94,4 @@ function decode() {
   }
 }
 onSubmit(form, decode);
-const q = new URLSearchParams(location.search).get('q');
-if (q) { input.value = q; decode(); }
+onLinkValues(({ q }) => { if (q) { input.value = q; decode(); } });

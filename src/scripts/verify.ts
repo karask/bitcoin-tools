@@ -1,7 +1,7 @@
 import { verifyMessage } from '../lib/message';
 import { TYPE_LABEL } from '../lib/address';
 import { esc } from '../lib/format';
-import { $, verdict, tech, onSubmit } from './ui';
+import { $, verdict, tech, onSubmit, onLinkValues } from './ui';
 
 const form = $<HTMLFormElement>('#v-form');
 const addr = $<HTMLInputElement>('#v-addr');
@@ -28,11 +28,9 @@ function run() {
 
 onSubmit(form, run);
 
-// Prefill from query for shareable demos: ?addr=&msg=&sig=
-const q = new URLSearchParams(location.search);
-if (q.has('addr') || q.has('msg') || q.has('sig')) {
-  if (q.get('addr')) addr.value = q.get('addr')!;
-  if (q.get('msg')) msg.value = q.get('msg')!;
-  if (q.get('sig')) sig.value = q.get('sig')!;
+// Prefill from the link for shareable demos: #addr=&msg=&sig=
+onLinkValues((v) => {
+  if (!v.addr && !v.msg && !v.sig) return;
+  addr.value = v.addr ?? ''; msg.value = v.msg ?? ''; sig.value = v.sig ?? '';
   if (addr.value && sig.value) run();
-}
+});

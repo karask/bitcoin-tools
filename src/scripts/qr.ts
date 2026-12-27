@@ -2,8 +2,9 @@ import { decodeAddress, networkWarning, TYPE_LABEL } from '../lib/address';
 import { buildBip21, formatBip21Amount } from '../lib/bip21';
 import { qrSvg, qrPng } from '../lib/qr';
 import { getPrices } from '../lib/api';
+import { parseAmount } from '../lib/amount';
 import { SATS, fmtSats, fmtFiat, esc } from '../lib/format';
-import { $, verdict, tech } from './ui';
+import { $, verdict, tech, onLinkValues } from './ui';
 
 const addr = $<HTMLInputElement>('#qr-addr');
 const amount = $<HTMLInputElement>('#qr-amount');
@@ -13,29 +14,25 @@ const message = $<HTMLInputElement>('#qr-message');
 const upper = $<HTMLSelectElement>('#qr-upper');
 const out = $('#qr-result');
 let price: { USD: number; EUR: number } | null = null;
+let priceFailed = false;
 
-/** Convert the amount box to a BTC decimal string (exact, ≤ 8 decimals) or '' if empty. */
-function amountBtc(): { btc: string; sats: number } | null | 'bad' | 'too-big' {
-  const raw = amount.value.replace(/[,\s_]/g, '');
-  if (!raw) return null;
-  if (!/^\d*\.?\d*$/.test(raw) || raw === '.') return 'bad';
-  const v = Number(raw);
-  if (!isFinite(v) || v <= 0) return 'bad';
-  let sats: number;
+/** The amount box in BTC (exact, ≤ 8 decimals) and sats, null if empty, or what is wrong with it. */
+function amountBtc(): { btc: string; sats: number } | null | { error: string; title?: string } {
+  const a = parseAmount(amount.value, { whole: unit.value === 'sats' });
+  if (!a.ok) return a.empty ? null : { error: a.error };
+  let sats = a.value;
   if (unit.value === 'btc') {
-    const [, frac = ''] = raw.split('.');
-    if (frac.length > 8) return 'bad';
-    sats = Math.round(v * SATS);
-  } else if (unit.value === 'sats') {
-    if (!Number.isInteger(v)) return 'bad';
-    sats = v;
-  } else {
+    if ((a.text.split('.')[1] ?? '').length > 8) return { error: 'Bitcoin amounts have at most 8 decimal places, for example 0.0015.' };
+    sats = Math.round(a.value * SATS);
+  } else if (unit.value !== 'sats') {
     const p = price?.[unit.value.toUpperCase() as 'USD' | 'EUR'];
-    if (!p) return 'bad';
-    sats = Math.round((v / p) * SATS);
+    if (!p) return priceFailed
+      ? { error: 'Live price is unavailable, so fiat amounts cannot be converted right now. Enter BTC or sats instead.' }
+      : { title: 'One moment', error: 'Fetching the current price…' };
+    sats = Math.round((a.value / p) * SATS);
   }
-  if (sats > 21e6 * SATS) return 'too-big';
-  if (sats < 1) return 'bad';
+  if (sats > 21e6 * SATS) return { title: 'Amount is too large', error: 'That is more than 21,000,000 BTC — more bitcoin than will ever exist. Check the amount and the unit.' };
+  if (sats < 1) return { error: 'The amount must be at least 1 sat. Leave the box empty to let the sender choose.' };
   return { btc: formatBip21Amount(sats / SATS), sats };
 }
 
@@ -48,23 +45,19 @@ function render() {
     return;
   }
   const amt = amountBtc();
-  if (amt === 'too-big') {
-    out.innerHTML = verdict('bad', 'Amount is too large', '<p>That is more than 21,000,000 BTC — more bitcoin than will ever exist. Check the amount and the unit.</p>');
-    return;
-  }
-  if (amt === 'bad') {
-    out.innerHTML = verdict('bad', 'Check the amount', `<p>${unit.value === 'btc' ? 'Use a plain number with at most 8 decimal places, e.g. 0.0015.' : unit.value === 'sats' ? 'Sats must be a whole number.' : price ? 'Use a plain number, e.g. 25.' : 'Live price is unavailable, so fiat amounts cannot be converted right now. Enter BTC or sats instead.'}</p>`);
+  if (amt && 'error' in amt) {
+    out.innerHTML = verdict('bad', amt.title ?? 'Check the amount', `<p>${esc(amt.error)}</p>`);
     return;
   }
   const wantUpper = upper.value === 'on';
   const isBech = r.encoding !== 'base58';
-  const uri = buildBip21({ address: r.address, amountBtc: amt?.btc, label: label.value.trim() || undefined, message: message.value.trim() || undefined, uppercase: wantUpper && isBech && !label.value.trim() && !message.value.trim() });
+  const uri = buildBip21({ address: r.address, amountBtc: amt?.btc, label: label.value.trim() || undefined, message: message.value.trim() || undefined, uppercase: wantUpper });
   const nw = networkWarning(r);
   let html = '';
   if (nw) html += verdict('warn', 'This is not a real-bitcoin (mainnet) address', `<p>${esc(nw)}</p>`);
   if (r.type === 'future-segwit' || r.type === 'P2A') html += verdict('warn', 'Unusual address type', `<p>${esc(r.warnings[0] ?? TYPE_LABEL[r.type])}</p>`);
-  if (wantUpper && (!isBech || label.value.trim() || message.value.trim())) {
-    html += `<p class="small muted">Upper-case mode was skipped: ${!isBech ? 'legacy (1… / 3…) addresses are case-sensitive' : 'a label or message would be changed by upper-casing'}.</p>`;
+  if (wantUpper && uri !== uri.toUpperCase()) {
+    html += `<p class="small muted">Compact mode was skipped: ${!isBech ? 'legacy (1… / 3…) addresses are case-sensitive' : 'it only works for an address on its own. With an amount, label or message the code would not get smaller, and some wallets would not see the amount'}.</p>`;
   }
   const { svg } = qrSvg(uri);
   const svgUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
@@ -87,7 +80,7 @@ function render() {
     <tr><td>BIP-21 URI</td><td class="mono">${esc(uri)}</td></tr>
     <tr><td>Characters</td><td>${uri.length}</td></tr>
     <tr><td>QR</td><td>Error correction M, 4-module quiet zone, generated in your browser.</td></tr></table>
-    <p class="small">Amounts are written in BTC as a plain decimal (max 8 places, no exponent). Label and message are percent-encoded (UTF-8). Upper-case mode upper-cases the scheme and the bech32 address so the QR can use the denser alphanumeric mode.</p>`);
+    <p class="small">Amounts are written in BTC as a plain decimal (max 8 places, no exponent). Label and message are percent-encoded (UTF-8). Compact mode writes a bech32 address without amount, label or message in upper case, so the QR can use the denser alphanumeric mode.</p>`);
   out.innerHTML = html;
   $('#qr-copy').addEventListener('click', async (e) => {
     const b = e.currentTarget as HTMLButtonElement;
@@ -109,11 +102,11 @@ function download(href: string, name: string) {
 [unit, upper].forEach((el) => el.addEventListener('change', render));
 $<HTMLFormElement>('#qr-form').addEventListener('submit', (e) => { e.preventDefault(); render(); });
 
-const params = new URLSearchParams(location.search);
-if (params.get('q')) { addr.value = params.get('q')!; render(); }
+onLinkValues(({ q }) => { if (q) { addr.value = q; render(); } });
 
 // The live price is fetched only if the user picks a fiat unit (the only network call this tool makes).
 unit.addEventListener('change', () => {
   if (price || (unit.value !== 'usd' && unit.value !== 'eur')) return;
-  getPrices().then((p) => { price = { USD: p.USD, EUR: p.EUR }; render(); }).catch(() => render());
+  priceFailed = false;
+  getPrices().then((p) => { price = { USD: p.USD, EUR: p.EUR }; }, () => { priceFailed = true; }).then(render);
 });

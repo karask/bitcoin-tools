@@ -30,6 +30,7 @@ function render() {
     : 'The network is moderately busy.';
   out.innerHTML = `<p>${esc(busy)} For a transaction of about <strong>${vsize} vbytes</strong> (${n} input${n > 1 ? 's' : ''}, ${m} output${m > 1 ? 's' : ''}), you would pay:</p>
     <div class="stats">${cards}</div>
+    ${rows.some(([, , r]) => r < 1) ? '<p class="small">Rates below 1 sat/vB do confirm when the network is quiet, but some wallets will not let you go below 1. If yours does not, pay 1 sat/vB.</p>' : ''}
     <p class="small muted">Estimates, not guarantees: fees can change quickly as new transactions arrive. Your wallet calculates the exact size of your transaction, so its total may differ slightly.</p>
     ${tech(`<table><tr><th>mempool.space field</th><th>sat/vB</th></tr>
       ${Object.entries(fees).map(([k, v]) => `<tr><td><code>${esc(k)}</code></td><td>${v}</td></tr>`).join('')}</table>

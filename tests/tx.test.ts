@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { signalsRbf, estimateVsize, cpfpChildFee, packageRate, rbfReplacementFee, vsizeFromWeight, analyzeStuck, describeLocktime, guessChange, opReturnData, type Tx } from '../src/lib/tx';
+import { signalsRbf, estimateVsize, rbfReplacementFee, totalFee, vsizeFromWeight, analyzeStuck, describeLocktime, guessChange, opReturnData, type Tx } from '../src/lib/tx';
+import { cpfpPackage } from '../src/lib/package';
 
 const vin = (sequence: number) => ({ txid: 'a'.repeat(64), vout: 0, prevout: { scriptpubkey: '', scriptpubkey_type: 'v0_p2wpkh', scriptpubkey_address: 'bc1qin', value: 100000 }, scriptsig: '', witness: ['00'], is_coinbase: false, sequence });
 const fees = { fastestFee: 20, halfHourFee: 15, hourFee: 10, economyFee: 5, minimumFee: 1 };
@@ -26,14 +27,26 @@ describe('size & fee math', () => {
   it('vsize rounds weight up', () => { expect(vsizeFromWeight(561)).toBe(141); expect(vsizeFromWeight(564)).toBe(141); });
 });
 
-describe('CPFP', () => {
-  it('child fee brings package to target', () => {
-    const child = cpfpChildFee(200, 200, 110, 10);
-    expect(child).toBe(2900);
-    expect(packageRate(200, 200, child, 110)).toBeCloseTo(10);
+describe('CPFP estimate on the status page', () => {
+  const low = mkTx({ fee: 141 }); // 1 sat/vB, 141 vB
+  it('is what the builder would ask for, ancestors included', () => {
+    const ancestors = [{ fee: 200, vsize: 200 }, { fee: 50_000, vsize: 500 }];
+    const a = analyzeStuck(low, fees, { ancestors });
+    const pkg = cpfpPackage({ parentFee: 141, parentVsize: 141, ancestors, childVsize: a.childVsize, targetRate: a.targetRate });
+    expect(a.cpfpChildFee).toBe(pkg.childFee);
+    expect(a.cpfpChildFee).toBeGreaterThan(analyzeStuck(low, fees).cpfpChildFee!);
   });
-  it('child pays at least its own relay fee', () => {
-    expect(cpfpChildFee(10000, 200, 110, 5)).toBe(110);
+});
+
+describe('fractional fee rates', () => {
+  it('rounds a fee up to whole sats without floating-point surprises', () => {
+    expect(totalFee(1.1, 200)).toBe(220);
+    expect(totalFee(0.183, 141)).toBe(26);
+  });
+  it('0.5 sat/vB is fine when the market is below that', () => {
+    const quiet = { fastestFee: 1.501, halfHourFee: 0.5, hourFee: 0.183, economyFee: 0.183, minimumFee: 0.183 };
+    const a = analyzeStuck(mkTx({ fee: 71 }), quiet);
+    expect(a.position).toBe('between'); expect(a.advice).toBe('wait');
   });
 });
 

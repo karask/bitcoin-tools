@@ -1,28 +1,29 @@
 import { currentNet, addressFitsNet, NET_NAME } from '../lib/network';
-const net = currentNet();
 import { getTx, getOutspends, getCpfp, getFees, getTxHex, getTipHeight, isTxid, getMempoolBlocks } from '../lib/api';
 import { decodeAddress } from '../lib/address';
 import { vsizeFromWeight, bumpTarget } from '../lib/tx';
-import { loadAncestors, cpfpPackage, childVsize, checkSafety, buildChildPsbt, inputKindFromType, outKindFromAddressType, type InputKind } from '../lib/cpfp';
+import { loadAncestors, cpfpPackage, childVsize, childVersion, trucObstacle, TRUC_VERSION, checkSafety, buildChildPsbt, inputKindFromType, outKindFromAddressType, type Ancestor, type InputKind } from '../lib/cpfp';
+import { parseAmount } from '../lib/amount';
 import { qrSvg } from '../lib/qr';
 import { fmtSats, fmtRate, esc } from '../lib/format';
-import { $, loading, showError, verdict, tech, onSubmit } from './ui';
+import { $, loading, showError, verdict, tech, onSubmit, onLinkValues } from './ui';
 import type { Tx, RecommendedFees } from '../lib/tx';
 
+const net = currentNet();
 const loadForm = $<HTMLFormElement>('#cpfp-load');
 const txidIn = $<HTMLInputElement>('#cpfp-txid');
 const step2 = $('#cpfp-step2');
 const out = $('#cpfp-result');
 let parent: Tx | null = null;
 let fees: RecommendedFees | null = null;
-let ancestors: { fee: number; vsize: number }[] = [];
+let ancestors: Ancestor[] = [];
 let ancestorsOk = false;
 let tip = 0;
 let nextBlock: { rate: number; source: 'projected' | 'estimate'; lowParent: boolean } = { rate: 1, source: 'estimate', lowParent: false };
 
 const TYPE_NAME: Record<string, string> = { v0_p2wpkh: 'SegWit (bc1q…)', v1_p2tr: 'Taproot (bc1p…)', p2pkh: 'Legacy (1…)', p2sh: 'P2SH (3…)', v0_p2wsh: 'SegWit script (bc1q…, long)', op_return: 'OP_RETURN data', p2pk: 'P2PK', multisig: 'bare multisig' };
 
-export function loadParent(txid: string) { txidIn.value = txid; loadForm.requestSubmit(); txidIn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+function loadParent(txid: string) { txidIn.value = txid; loadForm.requestSubmit(); txidIn.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 
 onSubmit(loadForm, async () => {
   const txid = txidIn.value.trim().toLowerCase();
@@ -40,6 +41,8 @@ onSubmit(loadForm, async () => {
       $('#cpfp-retry').addEventListener('click', () => loadForm.requestSubmit());
       return;
     }
+    const obstacle = trucObstacle(tx.version, anc.ancestors.length);
+    if (obstacle) { ancestorsOk = false; step2.innerHTML = verdict('warn', 'CPFP is not possible for this transaction', `<p>${esc(obstacle)}</p>`); return; }
     parent = tx; ancestorsOk = true; ancestors = anc.ancestors;
     const opts = tx.vout.map((o, i) => ({ o, i })).filter(({ o, i }) => o.scriptpubkey_type !== 'op_return' && !spends[i]?.spent);
     if (!opts.length) { step2.innerHTML = verdict('warn', 'No unspent outputs to build on', '<p>Every output of this transaction is already spent (or is data). CPFP is not possible from here — if a child already exists, check it with the status tool above.</p>'); return; }
@@ -56,7 +59,7 @@ onSubmit(loadForm, async () => {
         <div id="cpfp-custom-wrap" hidden style="flex:0 1 160px"><label for="cpfp-custom">sat/vB</label><input id="cpfp-custom" inputmode="decimal" placeholder="e.g. 12" /></div>
         <div style="flex:0 1 auto"><button type="submit">Build PSBT</button></div>
       </div></form>
-      <p class="small muted">${ancestors.length ? `This transaction has ${ancestors.length} unconfirmed parent transaction(s) of its own; they must be mined too, so their fees and sizes are included in the calculation.` : 'No unconfirmed ancestors: the package is just the stuck transaction plus your child.'}</p>`;
+      <p class="small muted">${ancestors.length ? `This transaction has ${ancestors.length} unconfirmed parent transaction(s) of its own; they must be mined too, so your child also covers what they are missing. Parents that already pay enough are left out, because miners take those anyway.` : 'No unconfirmed ancestors: the package is just the stuck transaction plus your child.'}</p>`;
     const outSel = $<HTMLSelectElement>('#cpfp-out');
     const sync = () => { $('#cpfp-p2sh').hidden = tx.vout[+outSel.value].scriptpubkey_type !== 'p2sh'; $('#cpfp-custom-wrap').hidden = $<HTMLSelectElement>('#cpfp-speed').value !== 'custom'; };
     outSel.addEventListener('change', sync); $('#cpfp-speed').addEventListener('change', sync); sync();
@@ -74,12 +77,14 @@ async function build() {
     return;
   }
   const dest = decodeAddress($<HTMLInputElement>('#cpfp-dest').value);
-  if (!dest.valid) { out.innerHTML = verdict('bad', 'Destination address is not valid', `<p>${esc(dest.error)}</p>`); return; }
+  if (!dest.valid) { out.innerHTML = verdict('bad', 'Destination address is not valid', `<p>${esc(dest.error)}</p>${dest.hint ? `<p>${esc(dest.hint)}</p>` : ''}`); return; }
   if (!addressFitsNet(dest.network, net)) { out.innerHTML = verdict('bad', 'Wrong network', `<p>The stuck transaction is on ${esc(NET_NAME[net])}; the destination must be a ${net === 'mainnet' ? 'mainnet (bc1…, 1…, 3…)' : 'test-network (tb1…, m…, n…, 2…)'} address too.</p>`); return; }
   const outKind = outKindFromAddressType(dest.type);
   if (!outKind) { out.innerHTML = verdict('bad', 'Unsupported destination type', `<p>Use a normal address from your wallet (${net === 'mainnet' ? 'bc1q…, bc1p…, 1… or 3…' : 'tb1q…, tb1p…, m…/n… or 2…'}).</p>`); return; }
   const sp = $<HTMLSelectElement>('#cpfp-speed').value;
-  const rate = sp === 'custom' ? Number($<HTMLInputElement>('#cpfp-custom').value) : sp === 'next' ? nextBlock.rate : fees[sp as keyof RecommendedFees];
+  const custom = parseAmount($<HTMLInputElement>('#cpfp-custom').value);
+  if (sp === 'custom' && !custom.ok) { out.innerHTML = verdict('bad', 'Check the fee rate', `<p>${esc(custom.empty ? 'Enter a fee rate in sat/vB, for example 12.' : custom.error)}</p>`); return; }
+  const rate = sp === 'custom' && custom.ok ? custom.value : sp === 'next' ? nextBlock.rate : fees[sp as keyof RecommendedFees];
   if (!isFinite(rate) || rate <= 0 || rate > 2000) { out.innerHTML = verdict('bad', 'Check the fee rate', '<p>Enter a positive number of sat/vB (for example 12).</p>'); return; }
   const cv = childVsize(kind, outKind);
   const parentV = vsizeFromWeight(parent.weight);
@@ -90,7 +95,8 @@ async function build() {
   loading(out, 'Building the unsigned PSBT…');
   try {
     const parentHex = kind === 'p2pkh' ? await getTxHex(parent.txid) : undefined;
-    const psbt = buildChildPsbt({ parentTxid: parent.txid, vout, value: o.value, scriptHex: o.scriptpubkey, kind, parentHex, destination: dest.address, sendValue: safe.sendValue, mainnet: net === 'mainnet', locktime: tip || 0 });
+    const psbt = buildChildPsbt({ parentTxid: parent.txid, vout, value: o.value, scriptHex: o.scriptpubkey, kind, parentHex, destination: dest.address, sendValue: safe.sendValue, mainnet: net === 'mainnet', locktime: tip || 0, parentVersion: parent.version });
+    const version = childVersion(parent.version);
     let qr = '';
     if (psbt.base64.length <= 1800) { try { qr = `<img src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(qrSvg(psbt.base64, 4).svg)}" width="260" height="260" alt="QR code of the PSBT" style="border-radius:12px;display:block;max-width:100%;height:auto" />`; } catch { qr = ''; } }
     out.innerHTML = (safe.warn ? verdict('warn', 'Expensive', `<p>${esc(safe.warn)}</p>`) : '')
@@ -105,13 +111,12 @@ async function build() {
         ${qr ? `<div style="margin-top:14px">${qr}</div>` : '<p class="small muted">Too large for a single QR code — use copy or download.</p>'}`
       + tech(`<table><tr><td>Child size estimate</td><td>${cv} vB (${kind} input → ${outKind} output)</td></tr>
         <tr><td>Package</td><td>${ancestors.length} ancestor(s) + parent (${parentV} vB, ${fmtSats(parent.fee)}) + child = ${pkg.packageVsize} vB, ${fmtSats(pkg.packageFee)}</td></tr>
-        <tr><td>Fee rule</td><td>max(target × package − existing fees, target × child, min relay × child) → ${esc(pkg.reason)}</td></tr>
-        <tr><td>Version / sequence / locktime</td><td>2 / 0xfffffffd (RBF) / ${tip || 0}</td></tr>
+        <tr><td>Fee rule</td><td>target × child, plus what the stuck transaction and its low-fee ancestors are missing to reach the target (never less than min relay × child) → ${esc(pkg.reason)}</td></tr>
+        <tr><td>Version / sequence / locktime</td><td>${version}${version === TRUC_VERSION ? ' (TRUC, to match the stuck transaction)' : ''} / 0xfffffffd (RBF) / ${tip || 0}</td></tr>
         <tr><td>UTXO info</td><td>${kind === 'p2pkh' ? 'nonWitnessUtxo (full parent tx)' : 'witnessUtxo'}</td></tr></table>`);
     $('#cpfp-copy').addEventListener('click', async (e) => { const b = e.currentTarget as HTMLButtonElement; try { await navigator.clipboard.writeText(psbt.base64); b.textContent = 'Copied ✓'; } catch { b.textContent = 'Select the text to copy'; } });
     $('#cpfp-dl').addEventListener('click', () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([new Uint8Array(psbt.bytes)], { type: 'application/octet-stream' })); a.download = `cpfp-${parent!.txid.slice(0, 8)}.psbt`; a.click(); });
   } catch (e) { showError(out, e); }
 }
 
-const q = new URLSearchParams(location.search).get('cpfp');
-if (q) loadParent(q);
+onLinkValues(({ cpfp }) => { if (cpfp) loadParent(cpfp); });

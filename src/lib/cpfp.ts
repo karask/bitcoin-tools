@@ -1,6 +1,7 @@
 /** Receiver-side CPFP: package math, child size estimate, safety checks and unsigned PSBT. */
 import { Transaction, OutScript, Address, NETWORK, TEST_NETWORK } from '@scure/btc-signer';
 import { hex, base64 } from '@scure/base';
+import type { Ancestor } from './package';
 
 export type InputKind = 'p2wpkh' | 'p2tr' | 'p2sh-p2wpkh' | 'p2pkh';
 export type OutKind = 'p2wpkh' | 'p2tr' | 'p2sh' | 'p2pkh' | 'p2wsh';
@@ -29,31 +30,7 @@ export function childVsize(input: InputKind, output: OutKind): number {
   return Math.ceil(10 + (segwit ? 0.5 : 0) + INPUT_VB[input] + OUTPUT_VB[output]);
 }
 
-export interface Ancestor { fee: number; vsize: number }
-export interface PackageInput {
-  parentFee: number; parentVsize: number;
-  /** Unconfirmed ancestors of the parent (they must be mined too). */
-  ancestors?: Ancestor[];
-  childVsize: number; targetRate: number; minRelay?: number;
-}
-export interface PackageResult { childFee: number; childRate: number; packageFee: number; packageVsize: number; packageRate: number; currentRate: number; reason: 'package' | 'child-self' | 'min-relay' }
-
-export function cpfpPackage(p: PackageInput): PackageResult {
-  const anc = p.ancestors ?? [];
-  const baseFee = p.parentFee + anc.reduce((s, a) => s + a.fee, 0);
-  const baseV = p.parentVsize + anc.reduce((s, a) => s + a.vsize, 0);
-  const forPackage = Math.ceil(p.targetRate * (baseV + p.childVsize) - baseFee);
-  const forSelf = Math.ceil(p.targetRate * p.childVsize);       // child must itself pay ≥ target
-  const forRelay = Math.ceil((p.minRelay ?? 1) * p.childVsize);  // and ≥ min relay
-  const childFee = Math.max(forPackage, forSelf, forRelay);
-  const reason = childFee === forPackage ? 'package' : childFee === forSelf ? 'child-self' : 'min-relay';
-  return {
-    childFee, childRate: childFee / p.childVsize,
-    packageFee: baseFee + childFee, packageVsize: baseV + p.childVsize,
-    packageRate: (baseFee + childFee) / (baseV + p.childVsize),
-    currentRate: baseFee / baseV, reason,
-  };
-}
+export { cpfpPackage, type Ancestor, type PackageInput, type PackageResult } from './package';
 
 export type Safety = { ok: true; sendValue: number; feeShare: number; warn: string | null } | { ok: false; error: string };
 export function checkSafety(value: number, childFee: number, out: OutKind): Safety {
@@ -67,13 +44,25 @@ export function checkSafety(value: number, childFee: number, out: OutKind): Safe
   return { ok: true, sendValue, feeShare, warn };
 }
 
+/** nVersion of a TRUC transaction (BIP-431, "topologically restricted until confirmation"). */
+export const TRUC_VERSION = 3;
+/** An unconfirmed TRUC transaction may only be spent by another TRUC transaction, and vice versa (BIP-431 rule 2). */
+export const childVersion = (parentVersion?: number) => (parentVersion === TRUC_VERSION ? TRUC_VERSION : 2);
+/** Why nodes would reject any child of this TRUC transaction, or null if a child is allowed. */
+export function trucObstacle(parentVersion: number, unconfirmedAncestors: number): string | null {
+  if (parentVersion !== TRUC_VERSION || unconfirmedAncestors === 0) return null;
+  return 'This is a “version 3” (TRUC) transaction, and it already depends on another unconfirmed one. Nodes allow only one parent and one child in such a chain, so they would reject any further child. The sender’s wallet has to raise the fee.';
+}
+
 export interface ChildPsbtInput {
   parentTxid: string; vout: number; value: number; scriptHex: string; kind: InputKind;
   parentHex?: string; destination: string; sendValue: number; mainnet: boolean; locktime?: number;
+  /** nVersion of the stuck transaction; decides the version of the child (see childVersion). */
+  parentVersion?: number;
 }
 export function buildChildPsbt(c: ChildPsbtInput): { base64: string; bytes: Uint8Array } {
   const net = c.mainnet ? NETWORK : TEST_NETWORK;
-  const tx = new Transaction({ version: 2, lockTime: c.locktime ?? 0, allowUnknownOutputs: false });
+  const tx = new Transaction({ version: childVersion(c.parentVersion), lockTime: c.locktime ?? 0, allowUnknownOutputs: false });
   const input: Parameters<Transaction['addInput']>[0] = {
     txid: c.parentTxid, index: c.vout, sequence: 0xfffffffd,
     witnessUtxo: { script: hex.decode(c.scriptHex), amount: BigInt(c.value) },

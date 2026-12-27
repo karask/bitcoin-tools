@@ -1,6 +1,7 @@
 import { getPrices, getHistoricalPrice } from '../lib/api';
-import { SATS } from '../lib/format';
-import { $, loading, showError, onSubmit } from './ui';
+import { parseAmount } from '../lib/amount';
+import { SATS, esc } from '../lib/format';
+import { $, loading, showError, verdict, onSubmit } from './ui';
 
 const f = { sats: $<HTMLInputElement>('#c-sats'), btc: $<HTMLInputElement>('#c-btc'), usd: $<HTMLInputElement>('#c-usd'), eur: $<HTMLInputElement>('#c-eur') };
 const status = $('#c-status');
@@ -10,27 +11,34 @@ warn.className = 'small';
 warn.setAttribute('role', 'alert');
 status.after(warn);
 
-const clean = (v: string) => Number(v.replace(/[,\s_]/g, ''));
-function setFrom(src: keyof typeof f) {
-  const v = clean(f[src].value);
-  if (!isFinite(v) || f[src].value.trim() === '') return;
-  let sats = 0;
-  if (src === 'sats') sats = v; else if (src === 'btc') sats = v * SATS;
-  else if (price[src.toUpperCase() as 'USD']) sats = (v / price[src.toUpperCase() as 'USD']) * SATS;
-  warn.textContent = sats > 21e6 * SATS ? 'Note: that is more than 21,000,000 BTC — more bitcoin than will ever exist.' : '';
-  if (src !== 'sats') f.sats.value = String(Math.round(sats));
-  if (src !== 'btc') f.btc.value = (sats / SATS).toFixed(8).replace(/\.?0+$/, '');
-  if (src !== 'usd' && price.USD) f.usd.value = ((sats / SATS) * price.USD).toFixed(2);
-  if (src !== 'eur' && price.EUR) f.eur.value = ((sats / SATS) * price.EUR).toFixed(2);
+type Unit = keyof typeof f;
+/** The box the user typed in last; the others follow it. */
+let source: Unit = 'btc';
+function setFrom(src: Unit) {
+  source = src;
+  const others = (Object.keys(f) as Unit[]).filter((k) => k !== src);
+  const show = (values: Partial<Record<Unit, string>>, note = '') => {
+    others.forEach((k) => { f[k].value = values[k] ?? ''; });
+    warn.textContent = note;
+  };
+  const a = parseAmount(f[src].value, { whole: src === 'sats' });
+  // Never leave an old result next to an amount we could not read.
+  if (!a.ok) { show({}, a.empty ? '' : a.error); return; }
+  const rate = src === 'usd' ? price.USD : src === 'eur' ? price.EUR : 0;
+  if ((src === 'usd' || src === 'eur') && !rate) { show({}, 'The live price has not loaded, so dollars and euros cannot be converted right now. Sats and BTC still work.'); return; }
+  const sats = src === 'sats' ? a.value : src === 'btc' ? a.value * SATS : (a.value / rate) * SATS;
+  const fiat = (p: number) => (p ? ((sats / SATS) * p).toFixed(2) : '');
+  show({ sats: String(Math.round(sats)), btc: (Math.round(sats) / SATS).toFixed(8).replace(/\.?0+$/, ''), usd: fiat(price.USD), eur: fiat(price.EUR) },
+    sats > 21e6 * SATS ? 'Note: that is more than 21,000,000 BTC — more bitcoin than will ever exist.' : '');
 }
-(Object.keys(f) as (keyof typeof f)[]).forEach((k) => f[k].addEventListener('input', () => setFrom(k)));
+(Object.keys(f) as Unit[]).forEach((k) => f[k].addEventListener('input', () => setFrom(k)));
 
 (async () => {
   try {
     const p = await getPrices();
     price = { USD: p.USD, EUR: p.EUR };
     status.textContent = `1 BTC = $${p.USD.toLocaleString()} = €${p.EUR.toLocaleString()} (mempool.space, ${new Date(p.time * 1000).toLocaleTimeString()}). 1 sat = 0.00000001 BTC.`;
-    setFrom('btc');
+    setFrom(source);
   } catch (e) { status.textContent = 'Live price unavailable — sats/BTC conversion still works.'; }
 })();
 
@@ -41,12 +49,14 @@ const hOut = $('#h-result');
 hDate.max = new Date().toISOString().slice(0, 10);
 onSubmit(hForm, async () => {
   if (!hDate.value) return;
+  const amount = parseAmount(hAmt.value);
+  if (!amount.ok && !amount.empty) { hOut.innerHTML = verdict('bad', 'Check the amount', `<p>${esc(amount.error)}</p>`); return; }
+  const btc = amount.ok ? amount.value : 1; // left empty: the price of one bitcoin
   const ts = Math.floor(Date.parse(hDate.value + 'T12:00:00Z') / 1000);
   loading(hOut, 'Looking up the price…');
   try {
     const p = await getHistoricalPrice(ts);
     if (!p || (!p.USD && !p.EUR)) { hOut.innerHTML = '<p>No price data for that date. Bitcoin had no meaningful market price before mid-2010.</p>'; return; }
-    const btc = clean(hAmt.value) || 1;
     const d = new Date(p.time * 1000).toISOString().slice(0, 10);
     const money = (v: number, cur: 'USD' | 'EUR') => v ? new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: 2 }).format(v) : '—';
     const row = (label: string, usd: number, eur: number, strong = false) =>

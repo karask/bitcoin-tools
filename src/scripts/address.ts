@@ -2,7 +2,7 @@ import { decodeAddress, TYPE_LABEL, networkWarning, toHex } from '../lib/address
 import { getAddress } from '../lib/api';
 import { balanceOf } from '../lib/quantum';
 import { fmtSats, fmtBtc, esc } from '../lib/format';
-import { $, verdict, stat, tech, onSubmit, loading, showError } from './ui';
+import { $, verdict, stat, tech, onSubmit, onLinkValues, loading, showError } from './ui';
 
 const form = $<HTMLFormElement>('#addr-form');
 const input = $<HTMLInputElement>('#addr-input');
@@ -50,4 +50,4 @@ function check() {
   });
 }
 onSubmit(form, check);
-const q = new URLSearchParams(location.search).get('q'); if (q) { input.value = q; check(); }
+onLinkValues(({ q }) => { if (q) { input.value = q; check(); } });

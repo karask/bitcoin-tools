@@ -92,6 +92,16 @@ describe('types & networks', () => {
     expect(r.valid).toBe(false);
     if (!r.valid) expect(r.error).toMatch(/character "o"/);
   });
+  it('"1" typed instead of "l" is named as the wrong character, not as a strange prefix', () => {
+    const r = decodeAddress('bc1qar0srrr7xfkvy51643lydnw9re59gtzzwf5mdq');
+    expect(r.valid).toBe(false);
+    if (!r.valid) expect(r.error).toMatch(/character "1"/);
+  });
+  it('returns the canonical lower-case form of an upper-case address', () => {
+    const r = decodeAddress('BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ');
+    expect(r.valid && r.address).toBe('bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq');
+    expect(r.warnings.join()).toMatch(/upper case/);
+  });
   it('rejects litecoin', () => {
     expect(decodeAddress('LVg2kJoFNg45Nbpy53h7Fe1wKyeXVRhMH9').valid).toBe(false);
   });
