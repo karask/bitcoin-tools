@@ -140,3 +140,13 @@ describe('junk input (B5)', () => {
     });
   }
 });
+
+describe('timestamps after January 2038', () => {
+  it('do not wrap around', () => {
+    const t = 2 ** 31 + 1000; // the 35-bit field lasts until the year 3058
+    const words = Array.from({ length: 7 }, (_, i) => Math.floor(t / 32 ** (6 - i)) % 32);
+    const inv = decodeBolt11(bech32.encode('lnbc', [...words, ...new Array(104).fill(0)], false), t);
+    expect(inv.timestamp).toBe(t);
+    expect(inv.expired).toBe(false);
+  });
+});

@@ -21,12 +21,17 @@ describe('buildBip21', () => {
     expect(buildBip21({ address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', amountBtc: 0.01, label: 'a b', message: 'c&d' }))
       .toBe('bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2?amount=0.01&label=a%20b&message=c%26d');
   });
-  it('uppercases bech32', () => {
-    expect(buildBip21({ address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', amountBtc: '0.0015', uppercase: true }))
-      .toBe('BITCOIN:BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ?AMOUNT=0.0015');
+  it('upper-cases a bech32 address on its own', () => {
+    expect(buildBip21({ address: 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq', uppercase: true }))
+      .toBe('BITCOIN:BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ');
+  });
+  it('never upper-cases the amount, label or message: older wallets would ignore AMOUNT=', () => {
+    const address = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+    for (const extra of [{ amountBtc: '0.0015' }, { label: 'Lunch' }, { message: 'Thanks' }])
+      expect(buildBip21({ address, ...extra, uppercase: true })).toBe(buildBip21({ address, ...extra }));
   });
   it('does not uppercase legacy', () => {
-    expect(buildBip21({ address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', uppercase: true })).toBe('BITCOIN:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2');
+    expect(buildBip21({ address: '1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', uppercase: true })).toBe('bitcoin:1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2');
   });
 });
 

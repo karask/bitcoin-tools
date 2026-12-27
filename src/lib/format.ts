@@ -6,7 +6,9 @@ export function fmtFiat(sats: number, price: number | undefined, cur: 'USD' | 'E
   const v = (sats / SATS) * price;
   return new Intl.NumberFormat('en-US', { style: 'currency', currency: cur, maximumFractionDigits: v < 1 ? 4 : 2 }).format(v);
 }
-export const fmtRate = (r: number) => `${r < 10 ? r.toFixed(2).replace(/\.?0+$/, '') : Math.round(r * 10) / 10} sat/vB`;
+/** Fee rate with enough digits to stay useful: three decimals below 1 sat/vB, two below 10, one above. */
+export const fmtRateNumber = (r: number) => r.toFixed(r < 1 ? 3 : r < 10 ? 2 : 1).replace(/\.?0+$/, '');
+export const fmtRate = (r: number) => `${fmtRateNumber(r)} sat/vB`;
 export const fmtDate = (unix: number) => new Date(unix * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 export function esc(s: string) { return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!); }
 export function plural(n: number, w: string) { return `${n} ${n === 1 ? w : /(s|x|sh|ch)$/.test(w) ? w + 'es' : w + 's'}`; }

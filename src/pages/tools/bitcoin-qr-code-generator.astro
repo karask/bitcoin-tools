@@ -2,7 +2,7 @@
 import Tool from '../../layouts/Tool.astro';
 const faq = [
   { q: 'What is a bitcoin: payment link (BIP-21)?', a: 'A short link that starts with bitcoin: and carries an address, plus optional amount, label and message. Most wallets understand it when you open or scan it, so the recipient’s address and the amount are filled in for you.' },
-  { q: 'Why would I upper-case the address?', a: 'Bech32 addresses (bc1…) can be written entirely in upper case. QR codes encode upper-case letters more densely, so the code is smaller and often easier to scan. Legacy addresses (1… / 3…) are case-sensitive and must not be upper-cased.' },
+  { q: 'Why would I upper-case the address?', a: 'Bech32 addresses (bc1…) can be written entirely in upper case. QR codes encode upper-case letters more densely, so the code is smaller and often easier to scan. This works for an address on its own: with an amount, label or message the link stays in lower case, because some wallets do not recognise an upper-case AMOUNT. Legacy addresses (1… / 3…) are case-sensitive and must not be upper-cased.' },
   { q: 'Does this tool send my address anywhere?', a: 'No. Building the payment link and QR code happens entirely in your browser. The live price is fetched from mempool.space only if you choose to enter the amount in USD or EUR.' },
   { q: 'Can someone change the amount after I share the QR?', a: 'No. The amount is baked into the payment link inside the QR. If you change the amount, you must generate a new QR. Always scan your own QR with a wallet before sharing it.' },
   { q: 'What if my wallet cannot scan it?', a: 'Try the downloadable PNG at a larger size, use the upper-case option for bech32 addresses, or paste the bitcoin: link instead. Very long labels or messages make denser QR codes that some cameras struggle with.' },
@@ -25,7 +25,7 @@ const faq = [
       </div>
       <div class="row">
         <div style="flex:0 1 220px"><label for="qr-upper">QR density</label>
-          <select id="qr-upper"><option value="off" selected>Normal (lower-case)</option><option value="on">Compact (upper-case bech32)</option></select></div>
+          <select id="qr-upper"><option value="off" selected>Normal (lower-case)</option><option value="on">Compact (address only, upper-case)</option></select></div>
         <div style="flex:0 1 auto"><button type="submit">Make QR</button></div>
       </div>
     </form>
@@ -39,12 +39,12 @@ const faq = [
   <h3>Amounts</h3>
   <p>BIP-21 amounts are written in BTC as a plain decimal — never in scientific notation, and never with more than eight decimal places (one satoshi). Leaving the amount blank means the sender chooses how much to pay, which is useful for donations.</p>
   <h3>Upper-case bech32</h3>
-  <p>Native SegWit and Taproot addresses can be written entirely in upper case. QR codes encode that denser alphanumeric alphabet more efficiently, so the code is physically smaller. Legacy addresses starting with 1 or 3 are case-sensitive and must not be upper-cased; the tool refuses to do so.</p>
+  <p>Native SegWit and Taproot addresses can be written entirely in upper case. QR codes encode that denser alphanumeric alphabet more efficiently, so the code is physically smaller. The compact option does this when the link holds nothing but the address. As soon as there is an amount, label or message, it stays in lower case: the code would not get smaller, and wallets that do not recognise an upper-case <code>AMOUNT</code> would ask the sender for no amount at all. Legacy addresses starting with 1 or 3 are case-sensitive and must not be upper-cased; the tool refuses to do so.</p>
   <h3>What a QR cannot guarantee</h3>
   <p>A valid QR only means the string inside is what you typed. Before you share it, scan it yourself and compare the address and amount with what your wallet shows. Malware that tampers with QR codes is rare but not unheard of.</p>
 
   <Fragment slot="example">
-    <p>Address <code>bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq</code>, amount 0.0015 BTC, label “Lunch”. The tool produces <code>bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.0015&amp;label=Lunch</code> and a QR encoding that exact string. With upper-case mode it becomes <code>BITCOIN:BC1Q…MDQ?AMOUNT=0.0015&amp;LABEL=LUNCH</code> — smaller on paper, same payment.</p>
+    <p>Address <code>bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq</code>, amount 0.0015 BTC, label “Lunch”. The tool produces <code>bitcoin:bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq?amount=0.0015&amp;label=Lunch</code> and a QR encoding that exact string. Without the amount and the label, compact mode turns it into <code>BITCOIN:BC1QAR0SRRR7XFKVY5L643LYDNW9RE59GTZZWF5MDQ</code> — a smaller code for the same address.</p>
   </Fragment>
 </Tool>
 <script>import '../../scripts/qr.ts';</script>

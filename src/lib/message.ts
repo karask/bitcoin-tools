@@ -7,6 +7,8 @@
  * Header encodes recovery id and claimed address type:
  *   27–30 P2PKH uncompressed, 31–34 P2PKH compressed,
  *   35–38 P2SH-P2WPKH, 39–42 P2WPKH.
+ * In practice the claimed type is only a hint: Electrum always writes 27–34, whatever the address type.
+ * What proves control is the recovered key, so we derive the address type that was asked about from it.
  *
  * Taproot (bc1p…) and bare script hashes need BIP-322 / script knowledge — we refuse those.
  */
@@ -14,7 +16,7 @@ import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { base64 } from '@scure/base';
 import { p2pkh, p2wpkh, p2sh, NETWORK, TEST_NETWORK } from '@scure/btc-signer';
-import { decodeAddress, type AddressType } from './address';
+import { decodeAddress, type AddressType, type Network } from './address';
 
 export type SigAddressType = 'p2pkh-uncompressed' | 'p2pkh-compressed' | 'p2sh-p2wpkh' | 'p2wpkh';
 export type VerifyVerdict = 'yes' | 'no' | 'cant-check';
@@ -31,13 +33,6 @@ export interface VerifyResult {
 }
 
 const SIG_TYPE: SigAddressType[] = ['p2pkh-uncompressed', 'p2pkh-compressed', 'p2sh-p2wpkh', 'p2wpkh'];
-const SIG_LABEL: Record<SigAddressType, string> = {
-  'p2pkh-uncompressed': 'legacy address (uncompressed key)',
-  'p2pkh-compressed': 'legacy address (compressed key)',
-  'p2sh-p2wpkh': 'wrapped SegWit (3…)',
-  'p2wpkh': 'native SegWit (bc1q…)',
-};
-
 /** Address types this tool can verify with BIP-137. */
 export const SUPPORTED_TYPES: AddressType[] = ['P2PKH', 'P2SH', 'P2WPKH'];
 /** Address types we refuse rather than guess. */
@@ -99,16 +94,21 @@ function decodeBip137Signature(rawB64: string): { recid: number; type: SigAddres
   return { recid, type, compact };
 }
 
-function addressFor(pub: Uint8Array, type: SigAddressType, mainnet: boolean): string {
-  const net = mainnet ? NETWORK : TEST_NETWORK;
-  if (type === 'p2pkh-uncompressed' || type === 'p2pkh-compressed') return p2pkh(pub, net).address!;
-  if (type === 'p2sh-p2wpkh') {
-    const compressed = pub.length === 33 ? pub : secp256k1.Point.fromBytes(pub).toBytes(true);
-    return p2sh(p2wpkh(compressed, net), net).address!;
-  }
-  const compressed = pub.length === 33 ? pub : secp256k1.Point.fromBytes(pub).toBytes(true);
+const BTC_NET: Record<Network, typeof NETWORK> = { mainnet: NETWORK, 'testnet/signet': TEST_NETWORK, regtest: { ...TEST_NETWORK, bech32: 'bcrt' } };
+
+function addressFor(pub: Uint8Array, type: SigAddressType, network: Network): string {
+  const net = BTC_NET[network];
+  const point = secp256k1.Point.fromBytes(pub);
+  if (type === 'p2pkh-uncompressed') return p2pkh(point.toBytes(false), net).address!;
+  const compressed = point.toBytes(true);
+  if (type === 'p2pkh-compressed') return p2pkh(compressed, net).address!;
+  if (type === 'p2sh-p2wpkh') return p2sh(p2wpkh(compressed, net), net).address!;
   return p2wpkh(compressed, net).address!;
 }
+/** Address forms one key can have, per address type. */
+const FORMS: Record<'P2PKH' | 'P2WPKH' | 'P2SH', SigAddressType[]> = {
+  P2PKH: ['p2pkh-compressed', 'p2pkh-uncompressed'], P2WPKH: ['p2wpkh'], P2SH: ['p2sh-p2wpkh'],
+};
 
 /**
  * Verify that `signature` is a BIP-137 signature of `message` by the key behind `address`.
@@ -135,10 +135,6 @@ export function verifyMessage(address: string, message: string, signature: strin
       addressType: addr.type, network: addr.network,
     };
   }
-  if (addr.type === 'P2SH') {
-    // We can only check the common Electrum wrapped-SegWit form. Multisig 3… will simply not match.
-  }
-
   const sig = decodeBip137Signature(signature);
   if ('error' in sig) {
     return { verdict: 'cant-check', title: 'Could not read the signature', reason: sig.error, addressType: addr.type, network: addr.network };
@@ -155,25 +151,13 @@ export function verifyMessage(address: string, message: string, signature: strin
       addressType: addr.type, signatureType: sig.type, network: addr.network,
     };
   }
-  if (sig.type === 'p2pkh-uncompressed') {
-    pub = secp256k1.Point.fromBytes(pub).toBytes(false);
-  }
 
-  const mainnet = addr.network === 'mainnet';
-  let recoveredAddress: string;
-  try {
-    recoveredAddress = addressFor(pub, sig.type, mainnet);
-  } catch {
-    return { verdict: 'no', title: 'Signature is not valid', reason: 'Could not derive an address from the recovered key.', addressType: addr.type, signatureType: sig.type, network: addr.network };
-  }
-
-  // Compare case-insensitively for bech32; Base58 is case-sensitive.
   const claimed = addr.address;
-  const match = claimed.startsWith('bc1') || claimed.startsWith('tb1') || claimed.startsWith('bcrt1')
-    ? claimed.toLowerCase() === recoveredAddress.toLowerCase()
-    : claimed === recoveredAddress;
+  const forms = FORMS[addr.type];
+  // Wrapped SegWit is the only 3… form with a single key; a multisig 3… address simply never matches.
+  const matched = forms.find((t) => addressFor(pub, t, addr.network) === claimed);
 
-  if (match) {
+  if (matched) {
     const p2shNote = addr.type === 'P2SH'
       ? ' For addresses starting with 3, this confirms the common single-signature wrapped-SegWit form (P2SH-P2WPKH) used by Electrum and many wallets — not an arbitrary multisig script.'
       : '';
@@ -181,22 +165,16 @@ export function verifyMessage(address: string, message: string, signature: strin
       verdict: 'yes',
       title: 'Signature matches this address',
       reason: `Whoever produced this signature controls the private key for ${claimed}. That proves they can spend coins sent to it (assuming the key has not been stolen since), for this exact message. It does not prove anything about any other message or address.${p2shNote}`,
-      addressType: addr.type, signatureType: sig.type, recoveredAddress, network: addr.network,
+      addressType: addr.type, signatureType: matched, recoveredAddress: claimed, network: addr.network,
     };
   }
 
-  // Helpful mismatch: signature is valid for a different address / type.
-  const headerSays = SIG_LABEL[sig.type];
-  const typeMismatch = (addr.type === 'P2PKH' && sig.type !== 'p2pkh-compressed' && sig.type !== 'p2pkh-uncompressed')
-    || (addr.type === 'P2WPKH' && sig.type !== 'p2wpkh')
-    || (addr.type === 'P2SH' && sig.type !== 'p2sh-p2wpkh');
-
+  // Show the other key in the address form that was asked about: the header alone does not say which was meant.
+  const recoveredAddress = addressFor(pub, forms.includes(sig.type) ? sig.type : forms[0], addr.network);
   return {
     verdict: 'no',
     title: 'Signature does not match this address',
-    reason: typeMismatch
-      ? `Under this message the signature recovers to ${recoveredAddress} (header claims a ${headerSays}), not the address you entered. That does not prove control of ${claimed}. A match needs the same address, the same exact message, and a BIP-137 signature for that pair — the message text or address type may differ.`
-      : `Under this message the signature recovers to a different address (${recoveredAddress}). That does not prove control of ${claimed}.`,
+    reason: `Under this message the signature recovers to a different address (${recoveredAddress}). That does not prove control of ${claimed}. Either another key signed it, or the message is not exactly the text that was signed: every space, line break and capital letter counts.`,
     addressType: addr.type, signatureType: sig.type, recoveredAddress, network: addr.network,
   };
 }

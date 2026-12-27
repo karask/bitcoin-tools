@@ -1,4 +1,6 @@
 // Pure transaction logic. Data shapes follow the mempool.space (Esplora) REST API.
+import { ceilFee, cpfpPackage, type Ancestor } from './package';
+
 export interface Prevout { scriptpubkey: string; scriptpubkey_type: string; scriptpubkey_address?: string; value: number; }
 export interface Vin {
   txid: string; vout: number; prevout: Prevout | null; scriptsig: string; witness?: string[];
@@ -51,7 +53,7 @@ export function estimateVsize(kind: ScriptKind, inputs: number, outputs: number)
   const overhead = 10 + (s.segwit ? 0.5 : 0);
   return Math.ceil(overhead + inputs * s.input + outputs * s.output);
 }
-export function totalFee(rate: number, vsize: number): number { return Math.ceil(rate * vsize); }
+export function totalFee(rate: number, vsize: number): number { return ceilFee(rate * vsize); }
 
 // ---- fee bumping ----
 /** Default incremental relay fee assumed for RBF (conservative; Bitcoin Core 29.1+/30 default is 0.1 sat/vB). */
@@ -59,17 +61,7 @@ export const INCREMENTAL_RELAY = 1;
 
 /** Minimum absolute fee for a replacement with the same vsize, targeting `targetRate` (BIP-125 rules 3 & 4). */
 export function rbfReplacementFee(oldFee: number, vsize: number, targetRate: number, incremental = INCREMENTAL_RELAY): number {
-  return Math.max(Math.ceil(targetRate * vsize), Math.ceil(oldFee + incremental * vsize));
-}
-
-/** Fee the child must pay so that parent+child together reach `targetRate`. */
-export function cpfpChildFee(parentFee: number, parentVsize: number, childVsize: number, targetRate: number): number {
-  const need = Math.ceil(targetRate * (parentVsize + childVsize)) - parentFee;
-  // child must also pay at least its own minimum relay fee
-  return Math.max(need, Math.ceil(childVsize * 1));
-}
-export function packageRate(parentFee: number, parentVsize: number, childFee: number, childVsize: number): number {
-  return (parentFee + childFee) / (parentVsize + childVsize);
+  return Math.max(ceilFee(targetRate * vsize), ceilFee(oldFee + incremental * vsize));
 }
 
 export type Advice = 'confirmed' | 'wait' | 'rbf' | 'cpfp' | 'rbf-or-cpfp' | 'wait-or-accelerate';
@@ -139,7 +131,7 @@ export function blocksAhead(rate: number, blocks: MempoolBlock[]): number {
   return blocks.length;
 }
 
-export function analyzeStuck(tx: Tx, fees: RecommendedFees, opts: { effectiveRate?: number; outspends?: { spent: boolean }[]; blocks?: MempoolBlock[] | null } = {}): StuckAnalysis {
+export function analyzeStuck(tx: Tx, fees: RecommendedFees, opts: { effectiveRate?: number; outspends?: { spent: boolean }[]; blocks?: MempoolBlock[] | null; ancestors?: Ancestor[] } = {}): StuckAnalysis {
   const vsize = vsizeFromWeight(tx.weight);
   const rate = opts.effectiveRate ?? feeRate(tx.fee, tx.weight / 4);
   const rbf = signalsRbf(tx);
@@ -155,7 +147,7 @@ export function analyzeStuck(tx: Tx, fees: RecommendedFees, opts: { effectiveRat
   const base = { rate, vsize, rbf, spendableOutputs, targetRate, targetSource: target.source, lowParent: target.lowParent, childVsize: CPFP_CHILD_VSIZE, position };
   if (tx.status.confirmed) return { ...base, advice: 'confirmed' };
   const rbfFee = rbfReplacementFee(tx.fee, vsize, targetRate);
-  const childFee = cpfpChildFee(tx.fee, vsize, CPFP_CHILD_VSIZE, targetRate);
+  const childFee = cpfpPackage({ parentFee: tx.fee, parentVsize: vsize, ancestors: opts.ancestors, childVsize: CPFP_CHILD_VSIZE, targetRate, minRelay: Math.min(1, minFeeRate(fees)) }).childFee;
   const hasBlocks = Array.isArray(opts.blocks) && opts.blocks.length > 0;
   // Within ~3 projected blocks (about 30 min) is fine to wait; without projections, use the hour estimate.
   const okToWait = hasBlocks ? blocksAhead(rate, opts.blocks!) <= 2 : rate >= fees.hourFee;

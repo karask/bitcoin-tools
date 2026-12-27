@@ -128,6 +128,26 @@ describe('self-signed round trip (privkey 1)', () => {
     const addr = p2wpkh(pub).address!;
     expect(verifyMessage(addr, 'Hello Bitcoin!', sign(12, 'Hello Bitcoin!')).verdict).toBe('yes');
   });
+  // Electrum writes a 27–34 header whatever the address type ("we treat those values as any" in electrum-ecc).
+  it('Electrum header on SegWit addresses', () => {
+    for (const addr of [p2wpkh(pub).address!, p2sh(p2wpkh(pub)).address!]) {
+      const r = verifyMessage(addr, 'Hello Bitcoin!', sign(4, 'Hello Bitcoin!'));
+      expect(r.verdict).toBe('yes'); expect(r.recoveredAddress).toBe(addr);
+      expect(verifyMessage(addr, 'Hello bitcoin!', sign(4, 'Hello Bitcoin!')).verdict).toBe('no');
+    }
+  });
+  it('an address of another key never matches, whatever the header', () => {
+    const other = p2wpkh(secp256k1.getPublicKey(new Uint8Array(32).fill(3), true)).address!;
+    for (const offset of [0, 4, 8, 12]) {
+      const r = verifyMessage(other, 'Hello Bitcoin!', sign(offset, 'Hello Bitcoin!'));
+      expect(r.verdict).toBe('no'); expect(r.recoveredAddress).toBe(p2wpkh(pub).address);
+    }
+  });
+  it('regtest address', () => {
+    const addr = p2wpkh(pub, { bech32: 'bcrt', pubKeyHash: 0x6f, scriptHash: 0xc4, wif: 0xef }).address!;
+    expect(addr).toMatch(/^bcrt1q/);
+    expect(verifyMessage(addr, 'Hello Bitcoin!', sign(12, 'Hello Bitcoin!')).verdict).toBe('yes');
+  });
   it('P2SH-P2WPKH', () => {
     const addr = p2sh(p2wpkh(pub)).address!;
     expect(verifyMessage(addr, 'Hello Bitcoin!', sign(8, 'Hello Bitcoin!')).verdict).toBe('yes');

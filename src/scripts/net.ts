@@ -8,7 +8,8 @@ if (sel) {
     const u = new URL(location.href);
     const n = parseNet(sel.value);
     if (n === 'mainnet') u.searchParams.delete('network'); else u.searchParams.set('network', n);
-    u.searchParams.delete('cpfp');
+    // The transaction loaded in the CPFP builder does not exist on the other network.
+    if (u.hash.startsWith('#cpfp=')) u.hash = '';
     location.href = u.toString();
   });
 }

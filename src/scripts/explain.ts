@@ -1,8 +1,9 @@
 import { currentNet, NETS } from '../lib/network';
+import { linkTo } from '../lib/link';
 import { getTx, getPrices, getHistoricalPrice, getTipHeight, isTxid } from '../lib/api';
 import { signalsRbf, locktimeEnforced, describeLocktime, vsizeFromWeight, isSegwit, usesTaproot, guessChange, opReturnData, type Vout } from '../lib/tx';
 import { fmtSats, fmtBtc, fmtFiat, fmtRate, fmtDate, esc, plural, ago } from '../lib/format';
-import { $, loading, showError, verdict, stat, tech, onSubmit, fromQuery } from './ui';
+import { $, loading, showError, verdict, stat, tech, onSubmit, fromLink } from './ui';
 
 const form = $<HTMLFormElement>('#tx-form');
 const input = $<HTMLInputElement>('#tx-input');
@@ -48,7 +49,7 @@ onSubmit(form, async () => {
       }
     }
     if (tx.status.confirmed) p.push(`It is <strong>confirmed</strong> in block ${tx.status.block_height!.toLocaleString()}, mined ${tx.status.block_time ? `${esc(fmtDate(tx.status.block_time))} (${ago(tx.status.block_time)})` : ''}${conf ? ` — ${conf.toLocaleString()} confirmations so far` : ''}.`);
-    else p.push(`It is <strong>not yet confirmed</strong>: it is waiting in the mempool. ${signalsRbf(tx) ? 'It signals RBF, so the sender can still replace it with a higher fee.' : ''} <a href="../stuck-bitcoin-transaction/?q=${tx.txid}">Is it stuck?</a>`);
+    else p.push(`It is <strong>not yet confirmed</strong>: it is waiting in the mempool. ${signalsRbf(tx) ? 'It signals RBF, so the sender can still replace it with a higher fee.' : ''} <a href="${linkTo('../stuck-bitcoin-transaction/', { q: tx.txid })}">Is it stuck?</a>`);
     const tech1: string[] = [];
     if (usesTaproot(tx)) tech1.push('It involves Taproot.');
     else if (isSegwit(tx)) tech1.push('It uses SegWit, which makes fees cheaper.');
@@ -72,4 +73,4 @@ onSubmit(form, async () => {
         </table><p class="small"><a href="${NETS[currentNet()].web}/tx/${esc(tx.txid)}">View on mempool.space</a></p>`);
   } catch (e) { showError(out, e); }
 });
-fromQuery(input, form);
+fromLink(input, form);

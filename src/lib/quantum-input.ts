@@ -3,7 +3,7 @@
  * Pure — no DOM, no network. Covered by vitest.
  */
 import { decodeAddress, type AddressResult, type Network } from './address';
-import { looksLikeBolt11 } from './bolt11';
+import { describeForeign } from './foreign';
 import type { Net } from './network';
 import { NET_NAME, addressFitsNet } from './network';
 
@@ -17,7 +17,6 @@ export interface InputCard {
   /** UI state class. Bad input and lookup failure both use the grey card. */
   state: 'cant-tell' | 'cant-check';
   title: string;
-  bodyHtml: string; // already-safe plain text paragraphs; caller may wrap
   paragraphs: string[];
 }
 
@@ -25,26 +24,8 @@ export interface InputCard {
 export function detectForeign(raw: string): InputCard | null {
   const t = raw.trim();
   if (!t) return { state: 'cant-tell', title: 'Enter a Bitcoin address', paragraphs: ['Paste a Bitcoin address (bc1…, 1…, 3…) or a raw public key to check.'] };
-  if (looksLikeBolt11(t) || /^lightning:/i.test(t)) {
-    return {
-      state: 'cant-tell',
-      title: 'This is a Lightning invoice, not a Bitcoin address',
-      paragraphs: [
-        'Lightning invoices (lnbc… / lightning:…) are payment requests for the Lightning Network. They do not have a public key sitting on the Bitcoin blockchain the way an address does, so this tool cannot check them.',
-        'If you want to read what the invoice asks for, use the Payment request decoder instead.',
-      ],
-    };
-  }
-  if (/^0x[0-9a-fA-F]{40}$/.test(t)) {
-    return {
-      state: 'cant-tell',
-      title: 'This looks like an Ethereum address, not a Bitcoin address',
-      paragraphs: [
-        'Ethereum addresses start with 0x and are 40 hex characters. Bitcoin addresses look different (bc1…, 1…, 3…). Paste a Bitcoin address instead.',
-      ],
-    };
-  }
-  return null;
+  const f = describeForeign(t);
+  return f && { state: 'cant-tell', title: f.title, paragraphs: [f.hint] };
 }
 
 /**

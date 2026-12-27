@@ -7,7 +7,7 @@ import {
   needsChainHistory, decodeAddress, addressFitsNet, type InputCard,
 } from '../lib/quantum-input';
 import { fmtBtc, esc } from '../lib/format';
-import { $, loading, stat, tech, onSubmit, fromQuery } from './ui';
+import { $, loading, stat, tech, onSubmit, fromLink } from './ui';
 
 const ICON: Record<QuantumState | 'cant-check', string> = {
   exposed: '<path d="M12 3.5 2.5 20h19z"/><path d="M12 10v4.5M12 17.2v.1"/>',
@@ -116,5 +116,5 @@ onSubmit(form, async () => {
     out.innerHTML = fromInputCard(c, `<p><button type="button" id="q-retry" class="secondary">Try again</button></p>`);
   }
 });
-fromQuery(input, form);
+fromLink(input, form);
 syncClear();
