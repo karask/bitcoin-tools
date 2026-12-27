@@ -1,5 +1,5 @@
 ---
-// ⌘K tool search. Also serves as the tool menu on small screens.
+// ⌘K tool search. Also serves as the tool menu on small screens, and recognises a pasted address, txid or invoice.
 import Icon from './Icon.astro';
 import { GROUPS, REPO } from '../lib/tools';
 const base = import.meta.env.BASE_URL.replace(/\/?$/, '/');
@@ -14,10 +14,15 @@ const pages = [
   <div class="pal-box" tabindex="-1">
     <div class="pal-search">
       <Icon name="search" size={18} />
-      <input id="pal-q" type="text" placeholder="Search tools…" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search tools" />
+      <input id="pal-q" type="text" placeholder="Search tools, or paste an address, txid or invoice" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list" aria-label="Search tools" />
       <button type="button" class="pal-close" data-close aria-label="Close"><kbd>esc</kbd></button>
     </div>
     <div id="pal-list" role="listbox" aria-label="Tools and pages">
+      <div id="pal-found" role="group" aria-labelledby="pal-found-title" hidden>
+        <p id="pal-found-title" class="pal-found-title"></p>
+        <p id="pal-found-text" class="pal-found-text"></p>
+        <div id="pal-found-list" role="presentation"></div>
+      </div>
       {GROUPS.map((g) => (
         <div class="pal-group" role="group" aria-label={g.name}>
           <p class="pal-label" aria-hidden="true">{g.name}</p>
@@ -41,7 +46,7 @@ const pages = [
         ))}
       </div>
     </div>
-    <p class="pal-empty" hidden>Nothing matches yet — more tools are on the way.</p>
+    <p class="pal-empty" hidden>Nothing matches. Try another word, or paste a Bitcoin address, a transaction ID or a Lightning invoice.</p>
     <div class="pal-foot" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>esc</kbd> close</span></div>
   </div>
 </dialog>

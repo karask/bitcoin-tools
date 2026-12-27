@@ -251,6 +251,22 @@ th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; white-sp
 .eyebrow { display: inline-flex; align-items: center; gap: 10px; margin: 0; padding: 5px 14px 5px 5px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface-glass); -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); font-size: .85rem; font-weight: 550; color: var(--muted); }
 .eyebrow-tag { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border-radius: 99px; background: linear-gradient(180deg, #ffad45, #f7931a); color: var(--on-accent); font-weight: 700; font-size: .78rem; }
 
+/* paste anything */
+.paste-box { max-width: 600px; margin-top: 26px; }
+#paste { display: flex; align-items: center; gap: 10px; padding: 6px 6px 6px 16px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow-lg); color: var(--faint); transition: border-color .15s, box-shadow .15s; }
+#paste:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(247,147,26,.18); }
+#paste input { flex: 1; min-width: 0; height: 46px; border: 0; padding: 0; background: transparent; box-shadow: none; font-size: 1rem; }
+#paste input:placeholder-shown { font-family: var(--font); }
+#paste button { height: 46px; }
+.paste-box > .small { margin: 10px 2px 0; }
+.paste-found { margin-top: 14px; padding: 8px; border-radius: 18px; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: var(--shadow-lg); }
+.paste-what { margin: 6px 10px 8px; }
+.paste-what .small { display: block; }
+.paste-found .pal-item:hover, .paste-found .pal-item:focus-visible { background: var(--surface-2); }
+.paste-found .pal-go { opacity: 1; }
+.pal-found-title { margin: 10px 10px 2px; font-weight: 650; }
+.pal-found-text { margin: 0 10px 8px; color: var(--muted); font-size: .9rem; }
+
 .hero-art { position: relative; width: 100%; max-width: 620px; justify-self: center; }
 .hero-art svg { display: block; width: 100%; height: auto; overflow: visible; }
 .hero-grid path { fill: none; stroke: var(--hero-grid); stroke-width: 1; }
