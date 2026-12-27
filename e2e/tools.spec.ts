@@ -141,6 +141,10 @@ test.describe('CPFP builder', () => {
     // 10 sat/vB × (141 + 110) vB − 141 sats already paid
     await expect(page.locator('#cpfp-result')).toContainText('Fee 2,369 sats');
     await expect(page.locator('#cpfp-psbt')).toHaveValue(/^cHNidP/);
+    // The decoder, which reads the file on its own, must come to the same answer.
+    await page.click('text=See what it does in the PSBT decoder');
+    await expect(page.locator('#psbt-result .verdict').first()).toContainText('fee of 2,369 sats');
+    await expect(page.locator('#psbt-result .verdict.bad')).toHaveCount(0);
   });
   test('a well-paying ancestor does not pass for a healthy payment', async ({ page, net }) => {
     net.serve({ [`/v1/cpfp/${TXID}`]: { ancestors: [{ txid: 'ef'.repeat(32), fee: 50_000, weight: 2000 }], effectiveFeePerVsize: 1 } });
@@ -158,5 +162,88 @@ test.describe('CPFP builder', () => {
     await load(page);
     await page.click('#cpfp-result summary');
     await expect(page.locator('#cpfp-result')).toContainText('3 (TRUC, to match the stuck transaction)');
+  });
+});
+
+test.describe('PSBT decoder', () => {
+  // The two examples on the page: 100,000 sats to ADDR and change, from a coin of 250,000 sats.
+  const GOOD = 'cHNidP8BAHECAAAAAfpeumDntIxO4plEnHHXZifF/uKNsLXQ10/0QlguLnhjAAAAAAD9////AqCGAQAAAAAAFgAU6N8BjH4ybMJT+qx+Rs3FHmhULEIvRwIAAAAAABYAFPA3dmp20orfIsPrqg1oJem5VGt66CwOAAABAR+Q0AMAAAAAABYAFBwXcO0X2fOgMTj67xYHjxqCLronIgYCBZt0qW+mdmaJjWWAJrdxF4TxmnUgMBu0lNvmTemFHEkYXJ4ijVQAAIAAAACAAAAAgAAAAAAHAAAAAAAiAgJQZAZkUAFp1PHWB9a+RILvYbkGA2RqAp3wRCIciRZ6bhhcniKNVAAAgAAAAIAAAACAAQAAAAMAAAAA';
+  const RISKY = 'cHNidP8BAHECAAAAAfpeumDntIxO4plEnHHXZifF/uKNsLXQ10/0QlguLnhjAAAAAAD9////AqCGAQAAAAAAFgAU6N8BjH4ybMJT+qx+Rs3FHmhULEKPwAAAAAAAABYAFPA3dmp20orfIsPrqg1oJem5VGt66CwOAAABAR+Q0AMAAAAAABYAFBwXcO0X2fOgMTj67xYHjxqCLronAQMEAgAAACIGAgWbdKlvpnZmiY1lgCa3cReE8Zp1IDAbtJTb5k3phRxJGFyeIo1UAACAAAAAgAAAAIAAAAAABwAAAAAAIgICUGQGZFABadTx1gfWvkSC72G5BgNkagKd8EQiHIkWem4YXJ4ijVQAAIAAAACAAAAAgAEAAAADAAAAAA==';
+  // The first payment between people, 10 BTC from Satoshi to Hal Finney.
+  const HAL = '0100000001c997a5e56e104102fa209c6a852dd90660a20b2d9c352423edce25857fcd3704000000004847304402204e45e16932b8af514961a1d3a1a25fdf3f4f7732e9d624c6c61548ab5fb8cd410220181522ec8eca07de4860a4acdd12909d831cc56cbbac4622082221a8768d1d0901ffffffff0200ca9a3b00000000434104ae1a62fe09c5f51b13905f07f06b99a2f7159b2225f374cd378d71302fa28414e7aab37397f554a7df5f142c21c1b7303b8a0626f1baded5c72a704f7e6cd84cac00286bee0000000043410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac00000000';
+  const HAL_COIN = '0437cd7f8525ceed2324359c2d0ba26006d92d856a9c20fa0241106ee5a597c9';
+  const SATOSHI = '410411db93e1dcdb8a016b49840f8c53bc1eb68a382e97b1482ecad7b148a6909a5cb2e0eaddfb84ccf9744464f82e160bfa9b8b64f9d4c03f999b8643f656b412a3ac';
+  const url = 'tools/bitcoin-psbt-decoder/';
+
+  test('says who gets what, without asking anyone', async ({ page, net }) => {
+    await page.goto(url);
+    await page.fill('#psbt-input', GOOD);
+    await page.click('#psbt-form button[type=submit]');
+    const first = page.locator('#psbt-result .verdict').first();
+    await expect(first).toContainText('If this gets signed, it sends 100,000 sats');
+    await expect(first).toContainText(ADDR);
+    await expect(first).toContainText('149,295 sats (0.00149295 BTC) come back to');
+    await expect(first).toContainText('fee of 705 sats, about 5 sat/vB');
+    await expect(first).toContainText('Nobody has signed it yet');
+    await expect(page.locator('#psbt-result .verdict.bad')).toHaveCount(0);
+    expect(net.asked).toEqual([]);
+  });
+  test('puts the dangers first', async ({ page }) => {
+    await page.goto(url);
+    await page.click('text=one you should not sign');
+    const bad = page.locator('#psbt-result .verdict.bad');
+    await expect(bad).toHaveCount(2);
+    await expect(bad.nth(0)).toContainText('would not protect where the money goes');
+    await expect(bad.nth(1)).toContainText('The fee is extremely high');
+    await expect(page.locator('#psbt-result .verdict').first()).toHaveClass(/bad/);
+  });
+  test('opens a .psbt file', async ({ page }) => {
+    await page.goto(url);
+    await page.setInputFiles('#psbt-file', { name: 'payment.psbt', mimeType: 'application/octet-stream', buffer: Buffer.from(GOOD, 'base64') });
+    await expect(page.locator('#psbt-result')).toContainText('it sends 100,000 sats');
+    await expect(page.locator('#psbt-input')).toHaveValue(GOOD);
+  });
+  test('looks up the fee of a raw transaction only when asked', async ({ page, net }) => {
+    net.serve({ [`/tx/${HAL_COIN}`]: makeTx({ txid: HAL_COIN, vout: [{ scriptpubkey: SATOSHI, scriptpubkey_type: 'p2pk', value: 50e8 }] }) });
+    await page.goto(url);
+    await page.fill('#psbt-input', HAL);
+    await page.click('#psbt-form button[type=submit]');
+    await expect(page.locator('#psbt-result')).toContainText('The fee is unknown');
+    expect(net.asked).toEqual([]);
+    await page.click('#psbt-lookup button');
+    await expect(page.locator('#psbt-result')).toContainText('The miner gets a fee of 0 sats');
+    await expect(page.locator('#psbt-lookup')).toHaveCount(0);
+    expect(net.asked).toEqual([`/api/tx/${HAL_COIN}`]);
+  });
+  test('catches a file that lies about an amount', async ({ page, net }) => {
+    await page.goto(url);
+    await page.fill('#psbt-input', GOOD);
+    await page.click('#psbt-form button[type=submit]');
+    await page.click('#psbt-lookup button');
+    await expect(page.locator('#psbt-result .verdict.warn')).toContainText('Not every amount could be looked up');
+    net.serve({ [net.asked[0].replace('/api', '')]: makeTx({ vout: [{ scriptpubkey: `0014${'11'.repeat(20)}`, scriptpubkey_type: 'v0_p2wpkh', value: 9_000_000 }] }) });
+    await page.click('#psbt-lookup button');
+    await expect(page.locator('#psbt-result .verdict').first()).toContainText('This file contradicts itself');
+    await expect(page.locator('#psbt-result .verdict').first()).toContainText('on the blockchain it is 9,000,000 sats');
+  });
+  test('switching the network keeps the text and changes the addresses', async ({ page }) => {
+    await page.goto(url);
+    await page.fill('#psbt-input', GOOD);
+    await page.click('#psbt-form button[type=submit]');
+    await expect(page.locator('#psbt-result')).toContainText(ADDR);
+    await page.selectOption('#net-select', 'signet');
+    await expect(page.locator('#psbt-result')).toContainText('tb1q');
+    await expect(page.locator('#psbt-input')).toHaveValue(GOOD);
+    await expect(page.locator('#net-banner')).toBeVisible();
+    expect(page.url()).toContain('network=signet');
+  });
+  test('says what is wrong with other input', async ({ page }) => {
+    await page.goto(url);
+    await page.fill('#psbt-input', GOOD.slice(0, 100));
+    await page.click('#psbt-form button[type=submit]');
+    await expect(page.locator('#psbt-result .verdict.bad')).toContainText('cut off');
+    await page.fill('#psbt-input', TXID);
+    await page.click('#psbt-form button[type=submit]');
+    await expect(page.locator('#psbt-result .verdict.bad')).toContainText('transaction ID');
   });
 });

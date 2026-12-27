@@ -48,10 +48,10 @@ export function describeForeign(raw: string): Foreign | null {
     return { kind: 'pubkey', title: 'This looks like a public key, not an address', hint: 'Public keys are not used as addresses by modern wallets.', tool: 'bitcoin-quantum-exposure-checker' };
   }
   if (/^(cHNidP|70736274ff)/i.test(t)) {
-    return { kind: 'psbt', title: 'This is a PSBT (a transaction waiting to be signed), not an address', hint: 'Open it in your wallet to see what it does before you sign it.' };
+    return { kind: 'psbt', title: 'This is a PSBT (a transaction waiting to be signed), not an address', hint: 'Open it in the PSBT decoder to see what it does before you sign it.', tool: 'bitcoin-psbt-decoder' };
   }
   if (/^0[1-3]000000[0-9a-f]{100,}$/.test(l)) {
-    return { kind: 'raw-tx', title: 'This is a raw transaction, not an address', hint: 'Paste its transaction ID into the Transaction explainer if it has been broadcast.' };
+    return { kind: 'raw-tx', title: 'This is a raw transaction, not an address', hint: 'Open it in the PSBT and transaction decoder to see what it does.', tool: 'bitcoin-psbt-decoder' };
   }
 
   if (/^(lightning:)?ln(bcrt|bc|tbs|tb)[0-9]*[munp]?1/.test(l) || /^lightning:ln(bc|tb)/.test(l)) {

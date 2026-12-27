@@ -9,6 +9,7 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | [Address checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-address-checker/) | Local validation: network, type, checksum/typo, bech32 vs bech32m |
 | [Quantum exposure checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-quantum-exposure-checker/) | Whether an address's public key is revealed on-chain |
 | [Transaction explainer](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-transaction-explainer/) | Plain-English summary of any txid |
+| [PSBT & transaction decoder](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-psbt-decoder/) | What a PSBT (v0, v2) or raw transaction would do, before you sign it: payments, change, fee, signatures, risks |
 | [Payment status & stuck tx](https://kkarasavvas.com/bitcoin-tools/tools/stuck-bitcoin-transaction/) | Has it landed? txid or address status; wait / RBF / CPFP with target fees |
 | [Converter](https://kkarasavvas.com/bitcoin-tools/tools/sats-btc-converter/) | sats / BTC / USD / EUR, live and historical |
 | [Receive address QR](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-qr-code-generator/) | BIP-21 payment link + QR from an address |
@@ -16,7 +17,7 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | [Fee checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-fee-checker/) | Fee rates for ~10 min / ~1 h / ~1 day, total cost in sats, USD, EUR |
 | [Message verifier](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-message-verifier/) | Check a BIP-137 / Electrum signed message against an address |
 
-The box on the home page and the ⌘K search also take a pasted address, transaction ID, invoice, payment link or block-explorer link, say what it is and offer the tools that fit (`src/lib/identify.ts`).
+The box on the home page and the ⌘K search also take a pasted address, transaction ID, invoice, payment link, PSBT, raw transaction or block-explorer link, say what it is and offer the tools that fit (`src/lib/identify.ts`).
 
 ## Privacy stance
 

@@ -6,7 +6,7 @@ export function showError(el: HTMLElement, e: unknown) {
   const msg = e instanceof Error ? e.message : String(e);
   el.innerHTML = `<div class="verdict bad" role="alert"><strong>Something went wrong</strong>${esc(msg)}</div>`;
 }
-export function verdict(kind: 'ok' | 'warn' | 'bad', title: string, bodyHtml: string) {
+export function verdict(kind: 'ok' | 'warn' | 'bad' | 'info', title: string, bodyHtml: string) {
   return `<div class="verdict ${kind}"><strong>${esc(title)}</strong>${bodyHtml}</div>`;
 }
 export function stat(k: string, v: string, s = '') {
@@ -38,6 +38,6 @@ export function onLinkValues(fn: (v: LinkValues) => void) {
   read();
 }
 /** Prefill the input from #q= and submit. */
-export function fromLink(input: HTMLInputElement, form: HTMLFormElement) {
+export function fromLink(input: HTMLInputElement | HTMLTextAreaElement, form: HTMLFormElement) {
   onLinkValues(({ q }) => { if (q) { input.value = q; form.requestSubmit(); } });
 }

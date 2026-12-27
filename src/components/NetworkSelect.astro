@@ -1,9 +1,14 @@
 ---
-/** Network picker for tools that read mempool.space. State lives in ?network= so links are shareable. */
+/**
+ * Network picker for tools that read mempool.space. State lives in ?network= so links are shareable.
+ * With `stay` the page is not reloaded and keeps what was typed; its script reacts to the select's change event.
+ */
+interface Props { stay?: boolean }
+const { stay = false } = Astro.props;
 ---
 <div class="net-pick">
   <label for="net-select" class="small">Network</label>
-  <select id="net-select">
+  <select id="net-select" data-stay={stay ? '' : undefined}>
     <option value="mainnet">Mainnet (real bitcoin)</option>
     <option value="testnet4">Testnet4 (test coins)</option>
     <option value="signet">Signet (test coins)</option>
