@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { TOOLS } from '../src/lib/tools';
-import { expect, test } from './fixtures';
+import { ADDR, TXID, expect, test } from './fixtures';
 
 const PAGES = ['', 'about/', 'privacy/', ...TOOLS.map((t) => `tools/${t.slug}/`)];
 
@@ -39,4 +39,51 @@ test('tool search opens a tool', async ({ page }) => {
   await page.fill('#pal-q', 'lightning');
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/bitcoin-payment-request-decoder/);
+});
+
+test.describe('paste anything', () => {
+  test('home page: a txid, and nothing is sent before a tool is chosen', async ({ page, net }) => {
+    await page.goto('');
+    await page.fill('#paste-q', TXID);
+    await expect(page.locator('#paste-result a')).toHaveCount(2);
+    expect(net.asked).toEqual([]);
+    await page.click('#paste-result a >> nth=0');
+    await expect(page.locator('#tx-result')).toContainText('In plain English');
+    expect(net.own.filter((u) => u.includes(TXID))).toEqual([]);
+  });
+  test('home page: Enter opens the first suggestion', async ({ page }) => {
+    await page.goto('');
+    await page.fill('#paste-q', ADDR);
+    await page.press('#paste-q', 'Enter');
+    await expect(page.locator('#addr-result')).toContainText('Valid Bitcoin address');
+  });
+  test('home page: says so when it does not recognise something', async ({ page }) => {
+    await page.goto('');
+    await page.fill('#paste-q', 'hello');
+    await expect(page.locator('#paste-result')).toBeEmpty();
+    await page.press('#paste-q', 'Enter');
+    await expect(page.locator('#paste-result')).toContainText('We do not recognise that');
+  });
+  test('search: an address, and back to searching', async ({ page }) => {
+    await page.goto('tools/bitcoin-address-checker/');
+    await page.locator('[data-palette]:visible').first().click();
+    await page.fill('#pal-q', ADDR);
+    await expect(page.locator('#pal-found .pal-item')).toHaveCount(4);
+    await expect(page.locator('#pal-list .pal-item:visible')).toHaveCount(4);
+    // Same page, new value: the dialog closes and the result appears.
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#palette')).toBeHidden();
+    await expect(page.locator('#addr-result')).toContainText('Valid Bitcoin address');
+    await page.locator('[data-palette]:visible').first().click();
+    await page.fill('#pal-q', 'fee checker');
+    await expect(page.locator('#pal-found')).toBeHidden();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/bitcoin-fee-checker/);
+  });
+  test('search: a seed phrase gets a warning', async ({ page }) => {
+    await page.goto('');
+    await page.locator('[data-palette]:visible').first().click();
+    await page.fill('#pal-q', 'abandon '.repeat(11) + 'about');
+    await expect(page.locator('#pal-found')).toContainText('Never type or paste it into any website');
+  });
 });

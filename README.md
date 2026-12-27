@@ -16,6 +16,8 @@ Simple, private Bitcoin tools that explain every result in plain English.
 | [Fee checker](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-fee-checker/) | Fee rates for ~10 min / ~1 h / ~1 day, total cost in sats, USD, EUR |
 | [Message verifier](https://kkarasavvas.com/bitcoin-tools/tools/bitcoin-message-verifier/) | Check a BIP-137 / Electrum signed message against an address |
 
+The box on the home page and the ⌘K search also take a pasted address, transaction ID, invoice, payment link or block-explorer link, say what it is and offer the tools that fit (`src/lib/identify.ts`).
+
 ## Privacy stance
 
 - Static site: no backend, no analytics, no cookies, no third-party scripts.
